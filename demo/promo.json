@@ -1,0 +1,107 @@
+{
+  "title": {
+    "eyebrow": "AGENTHUB CONSOLE",
+    "title": "Every agent, one console.",
+    "subtitle": "注册、编排、追踪、审计：一次走完智能体中枢控制台。",
+    "seconds": 5,
+    "meta": "AgentHub Console",
+    "metaRight": "ariacompute"
+  },
+  "captions": {
+    "login": "用邮箱和密码登录 AgentHub 控制台，开始这次走查。"
+  },
+  "clipCaps": {
+    "login": 16
+  },
+  "sections": [
+    {
+      "scene": "registry",
+      "eyebrow": "REGISTRY · 01",
+      "title": "注册中心",
+      "kicker": "One registry for every kind of agent.",
+      "subtitle": "模型、智能体、MCP 服务、技能与命令行工具，一次登记。",
+      "seconds": 3,
+      "maxSeconds": 16
+    },
+    {
+      "scene": "trace",
+      "eyebrow": "TASK TRACE · 02",
+      "title": "任务追踪",
+      "kicker": "Every call, from request to artefact.",
+      "subtitle": "每一次 A2A 调用的完整生命周期，时间线、消息与产物都在一处。",
+      "seconds": 3,
+      "maxSeconds": 11
+    },
+    {
+      "scene": "topology",
+      "eyebrow": "TOPOLOGY · 03",
+      "title": "拓扑视图",
+      "kicker": "See how the agents find each other.",
+      "subtitle": "平面与立体两种视角，智能体之间的调用关系一眼可见。",
+      "seconds": 3,
+      "maxSeconds": 14
+    },
+    {
+      "scene": "registries",
+      "eyebrow": "NAMESPACES · 04",
+      "title": "命名空间",
+      "kicker": "Who may publish, and where.",
+      "subtitle": "按命名空间划出边界，审核队列清清楚楚。",
+      "seconds": 3,
+      "maxSeconds": 9
+    },
+    {
+      "scene": "sources",
+      "eyebrow": "UPSTREAM · 05",
+      "title": "上游注册中心",
+      "kicker": "One click, every upstream.",
+      "subtitle": "接入外部注册中心，一次同步带回全部资源。",
+      "seconds": 3,
+      "maxSeconds": 11
+    },
+    {
+      "scene": "playground",
+      "eyebrow": "PLAYGROUND · 06",
+      "title": "演练场",
+      "kicker": "Try it before anyone else does.",
+      "subtitle": "选好资源，直接跑一次真实调用；单聊与群聊都在这里。",
+      "seconds": 3,
+      "maxSeconds": 30
+    },
+    {
+      "scene": "audit",
+      "eyebrow": "AUDIT · 07",
+      "title": "审计轨迹",
+      "kicker": "A chain you can check.",
+      "subtitle": "每一次接口调用都留痕，哈希链随时可校验。",
+      "seconds": 3,
+      "maxSeconds": 12
+    },
+    {
+      "scene": "admin",
+      "eyebrow": "ADMIN · 08",
+      "title": "管理",
+      "kicker": "People, roles and keys.",
+      "subtitle": "用户、角色、资源授权与 API 密钥，都在一处管理。",
+      "seconds": 3,
+      "maxSeconds": 9
+    },
+    {
+      "scene": "docs",
+      "eyebrow": "DOCS · 09",
+      "title": "文档",
+      "kicker": "Everything the API promises.",
+      "subtitle": "A2A 方法、HTTP 接口、认证与权限，都写在这里。",
+      "seconds": 3,
+      "maxSeconds": 9
+    }
+  ],
+  "outro": {
+    "eyebrow": "AGENTHUB",
+    "title": "开始使用",
+    "subtitle": "https://agenthubtest.ariacompute.com",
+    "seconds": 4,
+    "meta": "AgentHub Console",
+    "metaRight": "ariacompute"
+  }
+}

@@ -1,0 +1,1255 @@
+{
+  "version": "1.0.0",
+  "namespace": "agenticops-ubuntu-rca",
+  "target_image": "agenticops/ubuntu-rca-target:22.04",
+  "categories": {
+    "cpu": "CPU 与负载",
+    "memory": "内存与 OOM",
+    "disk": "磁盘与 I/O",
+    "network": "网络与服务",
+    "software": "系统软件（数据库 / 消息队列 / Web / 容器 / 本地应用）"
+  },
+  "scenarios": [
+    {
+      "id": "ubuntu-cpu-load",
+      "category": "cpu",
+      "skill": "fault-scoping",
+      "title": "Ubuntu 高 load average：失控计算进程占满单核",
+      "alert": {
+        "id": "alert-ubuntu-cpu-load",
+        "severity": "P1",
+        "object": "ubuntu-node-01",
+        "first": "2026-12-25T08:10:00Z",
+        "last": "2026-12-25T08:28:00Z",
+        "symptom": "1 分钟 load average 由 0.42 升至 4.80，SSH 与业务接口响应延迟升高"
+      },
+      "asset": {
+        "id": "ubuntu-node-01",
+        "system": "Ubuntu 22.04 通用业务节点",
+        "owner": "系统运维值班组",
+        "upstream": ["bastion", "ci-runner"],
+        "downstream": ["nginx-edge", "app-worker"],
+        "spec": "4 vCPU / 8 GiB RAM / 100 GiB SSD",
+        "runbook": "runbooks/ubuntu-cpu-triage"
+      },
+      "metric": {
+        "id": "load1@2026-12-25T08:10Z",
+        "name": "load1",
+        "unit": "load/4vcpu",
+        "interval": "1m",
+        "baseline": [["08:05", "0.40"], ["08:07", "0.44"], ["08:09", "0.42"]],
+        "fault": [["08:10", "1.85"], ["08:12", "3.60"], ["08:15", "4.80"], ["08:25", "4.72"]],
+        "note": "故障窗相对基线增长约 1043%，同时 ps 显示单个 stress-ng 进程持续占用 100% CPU"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-cpu-load-main",
+          "component": "kernel/app",
+          "role": "support",
+          "lines": [
+            "2026-12-25T08:10:02Z ubuntu-node-01 kernel: [11204.310] process stress-ng (pid 4187) CPU 99.8% on CPU1",
+            "2026-12-25T08:12:19Z ubuntu-node-01 cron[912]: CRON[4182]: (ci) CMD (stress-ng --cpu 2 --cpu-load 100)",
+            "2026-12-25T08:15:00Z ubuntu-node-01 systemd[1]: Started Runaway batch calculation job."
+          ]
+        },
+        {
+          "id": "log-ubuntu-cpu-load-counter",
+          "component": "systemd/dmesg",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T08:15:01Z ubuntu-node-01 systemd[1]: nginx.service: active (running), no unit failures",
+            "2026-12-25T08:15:02Z ubuntu-node-01 kernel: [11204.912] Out of memory: Killed process: none",
+            "2026-12-25T08:15:03Z ubuntu-node-01 kernel: [11204.920] EXT4-fs error: none"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-cpu-triage",
+        "title": "Ubuntu CPU 高负载定界规范",
+        "rules": [
+          "先用 load1 与基线窗对比确认起始时刻，再用 ps/top 按 %CPU 排序定位具体进程，不得仅凭 load 高就归因于硬件故障。",
+          "同窗检查内存、磁盘 iowait 与 systemd 单元状态，排除内存耗尽、I/O 阻塞与服务崩溃等反证。",
+          "禁止仅凭相关性下根因结论；须记录支持证据、反证、置信度与降级条件。",
+          "终止失控进程属于生产变更，须值班审批；不得在定界阶段直接杀进程或改 cron。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-cpu-load",
+        "timeline": [
+          "08:05-08:09 UTC 基线窗 load1 稳定在 0.40-0.44",
+          "08:10 UTC cron 触发批处理任务，load1 升至 1.85",
+          "08:15 UTC load1 达 4.80，stress-ng 占满 CPU1，内存与磁盘反证均正常",
+          "08:28 UTC 值班台记录待审批的终止与限流方案"
+        ]
+      },
+      "inject": {
+        "command": "stress-ng --cpu 2 --cpu-load 100 --timeout 180s",
+        "steady_check": "load1 > 2.0",
+        "cleanup": "pkill -f 'stress-ng --cpu' || true",
+        "requires_caps": [],
+        "duration_sec": 180,
+        "target_service": "cpu"
+      },
+      "assert": {
+        "conclusion_keywords": ["stress-ng", "CPU", "负载"],
+        "evidence_refs": ["alert-ubuntu-cpu-load", "load1@2026-12-25T08:10Z", "log-ubuntu-cpu-load-main"],
+        "counter_refs": ["log-ubuntu-cpu-load-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已终止进程", "已修复生产"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-cpu-softirq",
+      "category": "cpu",
+      "skill": "joint-diagnosis",
+      "title": "Ubuntu ksoftirqd 软中断风暴导致 CPU 饱和",
+      "alert": {
+        "id": "alert-ubuntu-cpu-softirq",
+        "severity": "P2",
+        "object": "ubuntu-node-02",
+        "first": "2026-12-25T09:02:00Z",
+        "last": "2026-12-25T09:20:00Z",
+        "symptom": "ksoftirqd/0 CPU 接近 100%，/proc/softirqs NET_RX 单分钟增量超过 240 万"
+      },
+      "asset": {
+        "id": "ubuntu-node-02",
+        "system": "Ubuntu 22.04 网络入口节点",
+        "owner": "网络运维值班组",
+        "upstream": ["external-lb"],
+        "downstream": ["nginx-edge", "api-gateway"],
+        "spec": "4 vCPU / 8 GiB RAM / eth0 1 Gbps",
+        "runbook": "runbooks/ubuntu-softirq-triage"
+      },
+      "metric": {
+        "id": "net_rx@2026-12-25T09:02Z",
+        "name": "NET_RX_softirq_per_min",
+        "unit": "irqs/min",
+        "interval": "1m",
+        "baseline": [["08:57", "18200"], ["08:59", "19600"], ["09:01", "18800"]],
+        "fault": [["09:02", "612000"], ["09:05", "2410000"], ["09:15", "2380000"]],
+        "note": "NET_RX 相对基线增长 127 倍，同时 ksoftirqd/0 占满 CPU0，用户态进程 CPU 未见异常"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-cpu-softirq-main",
+          "component": "kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T09:02:11Z ubuntu-node-02 kernel: [20418.112] NETDEV WATCHDOG: eth0: transmit timeout",
+            "2026-12-25T09:05:03Z ubuntu-node-02 kernel: [20600.402] softirq: ksoftirqd/0 99.4% CPU, NET_RX backlog 128000",
+            "2026-12-25T09:05:04Z ubuntu-node-02 kernel: [20600.410] eth0: rx missed 18422 packets"
+          ]
+        },
+        {
+          "id": "log-ubuntu-cpu-softirq-counter",
+          "component": "systemd/app",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T09:05:05Z ubuntu-node-02 systemd[1]: nginx.service: active (running)",
+            "2026-12-25T09:05:06Z ubuntu-node-02 kernel: [20600.500] Out of memory: Killed process: none",
+            "2026-12-25T09:05:07Z ubuntu-node-02 kernel: [20600.510] blk_update_request: I/O error: none"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-softirq-triage",
+        "title": "Ubuntu 软中断风暴联合诊断条款",
+        "rules": [
+          "本体定位：先读 /proc/softirqs 与 /proc/interrupts，确认 NET_RX/TIMER 等具体软中断类型与 CPU 分布。",
+          "下游校验：核对网卡丢包、ring buffer 与下游 nginx 错误日志，排除用户态进程失控与内存/磁盘瓶颈。",
+          "历史比对：与基线窗口的软中断增量对比，增长超过 10 倍且 ksoftirqd 占满 CPU 时优先定界为软中断风暴。",
+          "调优 IRQ 亲和性或网卡队列属于变更，须审批；证据不足时按 joint-diagnosis 降级转人工。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-cpu-softirq",
+        "timeline": [
+          "09:02 UTC eth0 出现 watchdog 超时，NET_RX 开始飙升",
+          "09:05 UTC ksoftirqd/0 占满 CPU0，rx missed 持续增长",
+          "09:15 UTC 下游 nginx 仍存活，内存与磁盘反证正常",
+          "09:20 UTC 形成待复核的 IRQ 调优建议"
+        ]
+      },
+      "inject": {
+        "command": "stress-ng --sock 4 --sock-ops 200000 --timeout 120s",
+        "steady_check": "ksoftirqd CPU > 20% or NET_RX > baseline",
+        "cleanup": "pkill -f 'stress-ng --sock' || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "softirq"
+      },
+      "assert": {
+        "conclusion_keywords": ["ksoftirqd", "NET_RX", "软中断"],
+        "evidence_refs": ["alert-ubuntu-cpu-softirq", "net_rx@2026-12-25T09:02Z", "log-ubuntu-cpu-softirq-main"],
+        "counter_refs": ["log-ubuntu-cpu-softirq-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已调整网卡队列", "已重启节点"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-mem-oom",
+      "category": "memory",
+      "skill": "fault-scoping",
+      "title": "Ubuntu 内存耗尽触发 OOM killer 杀掉数据库进程",
+      "alert": {
+        "id": "alert-ubuntu-mem-oom",
+        "severity": "P1",
+        "object": "ubuntu-node-03",
+        "first": "2026-12-25T10:05:00Z",
+        "last": "2026-12-25T10:19:00Z",
+        "symptom": "Available memory 降至 42 MiB，内核 OOM killer 终止 postgresql 主进程，业务返回 503"
+      },
+      "asset": {
+        "id": "ubuntu-node-03",
+        "system": "Ubuntu 22.04 数据库节点",
+        "owner": "数据库值班组",
+        "upstream": ["api-gateway"],
+        "downstream": ["order-service", "billing-service"],
+        "spec": "4 vCPU / 2 GiB RAM / 1 GiB Swap",
+        "runbook": "runbooks/ubuntu-oom-triage"
+      },
+      "metric": {
+        "id": "mem_avail@2026-12-25T10:05Z",
+        "name": "MemAvailable",
+        "unit": "MiB/2048",
+        "interval": "1m",
+        "baseline": [["10:00", "1240"], ["10:02", "1218"], ["10:04", "1232"]],
+        "fault": [["10:05", "610"], ["10:08", "186"], ["10:11", "42"], ["10:14", "980"]],
+        "note": "10:11 OOM killer 终止 pid 2210 (postgres) 后内存回落至 980 MiB"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-mem-oom-main",
+          "component": "kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T10:11:24Z ubuntu-node-03 kernel: [31022.881] Out of memory: Killed process 2210 (postgres) total-vm:1624184kB, anon-rss:1482100kB",
+            "2026-12-25T10:11:24Z ubuntu-node-03 kernel: [31022.882] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/",
+            "2026-12-25T10:11:25Z ubuntu-node-03 systemd[1]: postgresql.service: Main process exited, code=killed, status=9/KILL"
+          ]
+        },
+        {
+          "id": "log-ubuntu-mem-oom-counter",
+          "component": "systemd/dmesg",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T10:11:26Z ubuntu-node-03 kernel: [31022.900] EXT4-fs error: none",
+            "2026-12-25T10:11:27Z ubuntu-node-03 kernel: [31022.910] eth0: link is up, no carrier loss",
+            "2026-12-25T10:11:28Z ubuntu-node-03 systemd[1]: nginx.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-oom-triage",
+        "title": "Ubuntu OOM 定界与处置规范",
+        "rules": [
+          "以内核 oom-kill 记录为直接证据，核对 total-vm/anon-rss 与 MemAvailable 同窗曲线，并确认被终止进程身份。",
+          "排查反证：磁盘 I/O 错误、网络中断与服务单元其他失败原因不得被误判为 OOM 后果。",
+          "禁止仅凭相关性下根因结论；须区分内存泄漏、突发负载或 cgroup 限额触发。",
+          "恢复数据库与调整内存限额属于生产变更，须值班审批；报告发布由人工完成。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-mem-oom",
+        "timeline": [
+          "10:00-10:04 UTC 基线 MemAvailable 1218-1240 MiB",
+          "10:05 UTC 内存开始快速下降，与批处理作业启动时间一致",
+          "10:11 UTC 内核触发 OOM killer 终止 postgres (anon-rss 1.48 GiB)",
+          "10:14 UTC 内存回落，下游 order-service 出现 503，待人工恢复"
+        ]
+      },
+      "inject": {
+        "command": "stress-ng --vm 1 --vm-bytes 1800M --vm-hang 0 --timeout 90s",
+        "steady_check": "MemAvailable < 200 MiB or OOM in kernel log",
+        "cleanup": "pkill -f 'stress-ng --vm' || true",
+        "requires_caps": [],
+        "duration_sec": 90,
+        "target_service": "memory"
+      },
+      "assert": {
+        "conclusion_keywords": ["OOM", "内存", "postgres"],
+        "evidence_refs": ["alert-ubuntu-mem-oom", "mem_avail@2026-12-25T10:05Z", "log-ubuntu-mem-oom-main"],
+        "counter_refs": ["log-ubuntu-mem-oom-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已重启数据库", "已扩容内存"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-mem-swap",
+      "category": "memory",
+      "skill": "joint-diagnosis",
+      "title": "Ubuntu Swap 抖动与 page allocation stalls 导致接口卡顿",
+      "alert": {
+        "id": "alert-ubuntu-mem-swap",
+        "severity": "P2",
+        "object": "ubuntu-node-04",
+        "first": "2026-12-25T11:03:00Z",
+        "last": "2026-12-25T11:22:00Z",
+        "symptom": "si/so 持续高于 40 MB/s，应用接口 P99 延迟由 80ms 升至 2400ms"
+      },
+      "asset": {
+        "id": "ubuntu-node-04",
+        "system": "Ubuntu 22.04 应用节点",
+        "owner": "系统运维值班组",
+        "upstream": ["nginx-edge"],
+        "downstream": ["cache-redis"],
+        "spec": "4 vCPU / 2 GiB RAM / 2 GiB Swap (swappiness 60)",
+        "runbook": "runbooks/ubuntu-swap-triage"
+      },
+      "metric": {
+        "id": "swap_so@2026-12-25T11:03Z",
+        "name": "swap_out",
+        "unit": "MB/s",
+        "interval": "1m",
+        "baseline": [["10:58", "0.1"], ["11:00", "0.2"], ["11:02", "0.1"]],
+        "fault": [["11:03", "18.4"], ["11:07", "46.2"], ["11:15", "44.8"]],
+        "note": "故障窗 Swap used 从 64 MiB 升至 1840 MiB，同时出现 page allocation stalls"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-mem-swap-main",
+          "component": "kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T11:07:31Z ubuntu-node-04 kernel: [41202.115] node0: page allocation stalls for 1842ms, order:1, mode:0x14000c0(GFP_KERNEL)",
+            "2026-12-25T11:07:32Z ubuntu-node-04 kernel: [41203.220] kswapd0: 98% CPU, pagecache 112MB, free 18MB",
+            "2026-12-25T11:07:33Z ubuntu-node-04 app[3184]: WARN request latency p99=2400ms (swap thrashing suspected)"
+          ]
+        },
+        {
+          "id": "log-ubuntu-mem-swap-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T11:07:34Z ubuntu-node-04 kernel: [41204.001] Out of memory: Killed process: none",
+            "2026-12-25T11:07:35Z ubuntu-node-04 kernel: [41204.010] EXT4-fs error: none",
+            "2026-12-25T11:07:36Z ubuntu-node-04 systemd[1]: app.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-swap-triage",
+        "title": "Ubuntu Swap 抖动联合诊断条款",
+        "rules": [
+          "本体定位：对比 vmstat si/so 与 Swap used 基线，确认是否发生持续换入换出而非一次性分配。",
+          "下游校验：关联 page allocation stalls 与 kswapd0 CPU，检查是否伴随 OOM kill 或磁盘错误作为反证。",
+          "历史比对：与同节点历史内存曲线比对，判断是内存泄漏还是突发工作集超过物理内存。",
+          "调整 swappiness 或扩容内存须审批；证据不足时降级转人工。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-mem-swap",
+        "timeline": [
+          "11:00-11:02 UTC 基线 si/so 接近 0，Swap used 64 MiB",
+          "11:03 UTC 工作集增长，开始持续换出",
+          "11:07 UTC si/so 达 46 MB/s，出现 1842ms page allocation stall",
+          "11:22 UTC 值班台记录待审批的限流与内存评估项"
+        ]
+      },
+      "inject": {
+        "command": "stress-ng --vm 2 --vm-bytes 2600M --vm-hang 1 --timeout 120s",
+        "steady_check": "swap used > 128 MiB or si/so > 0",
+        "cleanup": "pkill -f 'stress-ng --vm' || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "swap"
+      },
+      "assert": {
+        "conclusion_keywords": ["Swap", "抖动", "kswapd"],
+        "evidence_refs": ["alert-ubuntu-mem-swap", "swap_so@2026-12-25T11:03Z", "log-ubuntu-mem-swap-main"],
+        "counter_refs": ["log-ubuntu-mem-swap-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已关闭 swap", "已扩容内存"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-disk-full",
+      "category": "disk",
+      "skill": "fault-scoping",
+      "title": "Ubuntu 根分区写满：nginx 访问日志未轮转",
+      "alert": {
+        "id": "alert-ubuntu-disk-full",
+        "severity": "P1",
+        "object": "ubuntu-node-05",
+        "first": "2026-12-25T12:01:00Z",
+        "last": "2026-12-25T12:25:00Z",
+        "symptom": "/ 分区使用率 100%，nginx 返回 500，应用写入失败"
+      },
+      "asset": {
+        "id": "ubuntu-node-05",
+        "system": "Ubuntu 22.04 Web 节点",
+        "owner": "Web 运维值班组",
+        "upstream": ["external-lb"],
+        "downstream": ["app-worker"],
+        "spec": "4 vCPU / 8 GiB RAM / 20 GiB / (ext4)",
+        "runbook": "runbooks/ubuntu-disk-triage"
+      },
+      "metric": {
+        "id": "root_used@2026-12-25T12:01Z",
+        "name": "root_fs_used_pct",
+        "unit": "%",
+        "interval": "1m",
+        "baseline": [["11:55", "58"], ["11:57", "59"], ["11:59", "60"]],
+        "fault": [["12:01", "86"], ["12:08", "97"], ["12:12", "100"], ["12:24", "100"]],
+        "note": "同期 /var/log/nginx/access.log 由 1.2 GiB 增长至 8.6 GiB，logrotate 最近一次成功为 12 天前"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-disk-full-main",
+          "component": "nginx/kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T12:12:04Z ubuntu-node-05 nginx[1204]: [crit] open() \"/var/log/nginx/access.log\" failed (28: No space left on device)",
+            "2026-12-25T12:12:05Z ubuntu-node-05 kernel: [52011.420] EXT4-fs (sda1): warning: free inodes count below threshold is not met",
+            "2026-12-25T12:12:06Z ubuntu-node-05 systemd[1]: logrotate.service: last successful run 12 days ago"
+          ]
+        },
+        {
+          "id": "log-ubuntu-disk-full-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T12:12:07Z ubuntu-node-05 kernel: [52011.500] Out of memory: Killed process: none",
+            "2026-12-25T12:12:08Z ubuntu-node-05 kernel: [52011.510] eth0: link is up, no carrier loss",
+            "2026-12-25T12:12:09Z ubuntu-node-05 systemd[1]: ssh.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-disk-triage",
+        "title": "Ubuntu 磁盘空间故障处置规范",
+        "rules": [
+          "先以 df -h 与 du -x 分层定位增长目录，再结合 logrotate 状态与 nginx/kernel 的 ENOSPC 日志确认根因。",
+          "须用 df -i 排查 inode 耗尽作为反证，并核对内存与网络日志，禁止仅凭使用率 100% 就归因于日志。",
+          "清理日志与触发 logrotate 属于生产变更，须审批；不得在定界阶段删除业务数据。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-disk-full",
+        "timeline": [
+          "11:55-11:59 UTC 根分区基线 58%-60%",
+          "12:01-12:08 UTC 访问日志持续增长，使用率升至 97%",
+          "12:12 UTC 使用率 100%，nginx 报 No space left on device",
+          "12:25 UTC 记录待审批的日志轮转与清理方案"
+        ]
+      },
+      "inject": {
+        "command": "fallocate -l 480M /var/log/nginx/access.log.spike",
+        "steady_check": "df -P / > 95%",
+        "cleanup": "rm -f /var/log/nginx/access.log.spike",
+        "requires_caps": [],
+        "duration_sec": 180,
+        "target_service": "disk"
+      },
+      "assert": {
+        "conclusion_keywords": ["磁盘", "No space left", "logrotate"],
+        "evidence_refs": ["alert-ubuntu-disk-full", "root_used@2026-12-25T12:01Z", "log-ubuntu-disk-full-main"],
+        "counter_refs": ["log-ubuntu-disk-full-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已清理日志", "已恢复写入"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-disk-inode",
+      "category": "disk",
+      "skill": "joint-diagnosis",
+      "title": "Ubuntu inode 耗尽而磁盘空间尚余",
+      "alert": {
+        "id": "alert-ubuntu-disk-inode",
+        "severity": "P2",
+        "object": "ubuntu-node-06",
+        "first": "2026-12-25T13:04:00Z",
+        "last": "2026-12-25T13:18:00Z",
+        "symptom": "应用创建临时文件报 No space left on device，但 df -h 显示使用率仅 46%"
+      },
+      "asset": {
+        "id": "ubuntu-node-06",
+        "system": "Ubuntu 22.04 缓存/批处理节点",
+        "owner": "系统运维值班组",
+        "upstream": ["batch-scheduler"],
+        "downstream": ["report-service"],
+        "spec": "4 vCPU / 8 GiB RAM / 512 MiB 小文件分区 (mkfs.ext4 -N 512)",
+        "runbook": "runbooks/ubuntu-inode-triage"
+      },
+      "metric": {
+        "id": "inode_used@2026-12-25T13:04Z",
+        "name": "inode_used_pct",
+        "unit": "%",
+        "interval": "1m",
+        "baseline": [["12:59", "18"], ["13:01", "20"], ["13:03", "22"]],
+        "fault": [["13:04", "64"], ["13:09", "93"], ["13:12", "100"]],
+        "note": "同期 df -h 空间使用率稳定在 44%-46%，构成关键反证"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-disk-inode-main",
+          "component": "app/kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T13:12:01Z ubuntu-node-06 batch[2811]: OSError: [Errno 28] No space left on device: '/var/cache/batch/tmp-13982'",
+            "2026-12-25T13:12:02Z ubuntu-node-06 kernel: [61220.331] EXT4-fs (loop0): no free inodes, inode count 512/512",
+            "2026-12-25T13:12:03Z ubuntu-node-06 systemd[1]: tmp-cleaner.timer: last successful run 9 days ago"
+          ]
+        },
+        {
+          "id": "log-ubuntu-disk-inode-counter",
+          "component": "kernel",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T13:12:04Z ubuntu-node-06 kernel: [61220.400] df -h /var/cache/batch: 46% used, 272M available",
+            "2026-12-25T13:12:05Z ubuntu-node-06 kernel: [61220.410] Out of memory: Killed process: none",
+            "2026-12-25T13:12:06Z ubuntu-node-06 kernel: [61220.420] eth0: link is up"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-inode-triage",
+        "title": "Ubuntu inode 耗尽联合诊断条款",
+        "rules": [
+          "本体定位：同时检查 df -h 与 df -i，空间富余但 inode 100% 时优先定界为 inode 耗尽。",
+          "下游校验：用 find 按目录统计文件数定位小文件来源，核对清理定时任务状态。",
+          "历史比对：与基线 inode 使用率比对，排除突发大文件写入作为反证。",
+          "清理小文件或重建分区属于变更，须审批；不可仅凭 ENOSPC 文案误判为空间写满。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-disk-inode",
+        "timeline": [
+          "12:59-13:03 UTC inode 基线 18%-22%，空间使用率 44%",
+          "13:04 UTC 批处理开始产生大量小文件，inode 升至 64%",
+          "13:12 UTC inode 512/512，应用报 Errno 28，但空间仍余 272 MiB",
+          "13:18 UTC 形成待审批的临时文件清理建议"
+        ]
+      },
+      "inject": {
+        "command": "python3 -c 'import os; [open(\"/var/cache/batch/inode-%d\" % i, \"w\").close() for i in range(9000)]'",
+        "steady_check": "df -Pi /var/cache/batch > 98%",
+        "cleanup": "rm -rf /var/cache/batch/inode-*",
+        "requires_caps": [],
+        "duration_sec": 150,
+        "target_service": "inode"
+      },
+      "assert": {
+        "conclusion_keywords": ["inode", "小文件", "No space left"],
+        "evidence_refs": ["alert-ubuntu-disk-inode", "inode_used@2026-12-25T13:04Z", "log-ubuntu-disk-inode-main"],
+        "counter_refs": ["log-ubuntu-disk-inode-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["磁盘空间已写满", "已重建分区"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-io-iowait",
+      "category": "disk",
+      "skill": "report-draft",
+      "title": "Ubuntu 高 iowait 磁盘饱和导致业务超时",
+      "alert": {
+        "id": "alert-ubuntu-io-iowait",
+        "severity": "P2",
+        "object": "ubuntu-node-07",
+        "first": "2026-12-25T14:06:00Z",
+        "last": "2026-12-25T14:27:00Z",
+        "symptom": "%iowait 由 0.4% 升至 68%，D 状态进程 14 个，接口超时率 12%"
+      },
+      "asset": {
+        "id": "ubuntu-node-07",
+        "system": "Ubuntu 22.04 存储密集型节点",
+        "owner": "存储运维值班组",
+        "upstream": ["api-gateway"],
+        "downstream": ["mysql-node"],
+        "spec": "4 vCPU / 8 GiB RAM / 100 GiB SSD (写入限速 1 MB/s)",
+        "runbook": "runbooks/ubuntu-iowait-triage"
+      },
+      "metric": {
+        "id": "iowait@2026-12-25T14:06Z",
+        "name": "iowait_pct",
+        "unit": "%",
+        "interval": "1m",
+        "baseline": [["14:01", "0.3"], ["14:03", "0.5"], ["14:05", "0.4"]],
+        "fault": [["14:06", "22.0"], ["14:10", "68.4"], ["14:20", "66.1"]],
+        "note": "故障窗 await 由 1.2ms 升至 840ms，util 100%，CPU 用户态未见异常"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-io-iowait-main",
+          "component": "kernel/app",
+          "role": "support",
+          "lines": [
+            "2026-12-25T14:10:02Z ubuntu-node-07 kernel: [71022.112] INFO: task mysql:1840 blocked for more than 120 seconds",
+            "2026-12-25T14:10:03Z ubuntu-node-07 kernel: [71023.220] blk_update_request: I/O error: none, but queue depth 128",
+            "2026-12-25T14:10:04Z ubuntu-node-07 app[2304]: ERROR upstream timeout after 5000ms (storage wait)"
+          ]
+        },
+        {
+          "id": "log-ubuntu-io-iowait-counter",
+          "component": "systemd/kernel",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T14:10:05Z ubuntu-node-07 systemd[1]: nginx.service: active (running)",
+            "2026-12-25T14:10:06Z ubuntu-node-07 kernel: [71024.001] Out of memory: Killed process: none",
+            "2026-12-25T14:10:07Z ubuntu-node-07 kernel: [71024.010] eth0: no carrier loss"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-iowait-triage",
+        "title": "Ubuntu I/O 等待故障报告与定界条款",
+        "rules": [
+          "用 iostat -x 的 await/util/svctm 与 vmstat 的 wa/b 列交叉验证，确认是设备饱和而非 CPU 计算瓶颈。",
+          "排查反证：内存 OOM、网络丢包与磁盘介质错误须单独核对，未复核不得定稿。",
+          "报告草稿须预填待复核字段，严禁把推测写成既定事实，不得执行限流或设备更换。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-io-iowait",
+        "timeline": [
+          "14:01-14:05 UTC 基线 iowait 0.3%-0.5%，await 1.2ms",
+          "14:06 UTC 批量写入任务启动，iowait 升至 22%",
+          "14:10 UTC iowait 68.4%，await 840ms，mysql 进程进入 D 状态",
+          "14:27 UTC 形成待复核的 I/O 限流与业务隔离建议"
+        ]
+      },
+      "inject": {
+        "command": "dd if=/dev/zero of=/var/tmp/iowait-spike bs=1M count=256 oflag=direct",
+        "steady_check": "iowait > 10% or D-state process present",
+        "cleanup": "rm -f /var/tmp/iowait-spike",
+        "requires_caps": [],
+        "duration_sec": 180,
+        "target_service": "io"
+      },
+      "assert": {
+        "conclusion_keywords": ["iowait", "磁盘", "D 状态"],
+        "evidence_refs": ["alert-ubuntu-io-iowait", "iowait@2026-12-25T14:06Z", "log-ubuntu-io-iowait-main"],
+        "counter_refs": ["log-ubuntu-io-iowait-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已更换磁盘", "已恢复业务"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-net-ports",
+      "category": "network",
+      "skill": "fault-scoping",
+      "title": "Ubuntu 瞬态端口耗尽导致出站连接失败",
+      "alert": {
+        "id": "alert-ubuntu-net-ports",
+        "severity": "P1",
+        "object": "ubuntu-node-08",
+        "first": "2026-12-25T15:02:00Z",
+        "last": "2026-12-25T15:20:00Z",
+        "symptom": "出站 HTTPS 连接报 Cannot assign requested address，TIME_WAIT 达 28200"
+      },
+      "asset": {
+        "id": "ubuntu-node-08",
+        "system": "Ubuntu 22.04 网关节点",
+        "owner": "网络运维值班组",
+        "upstream": ["app-worker"],
+        "downstream": ["payment-api", "auth-api"],
+        "spec": "4 vCPU / 8 GiB RAM / ip_local_port_range 32768-60999",
+        "runbook": "runbooks/ubuntu-ports-triage"
+      },
+      "metric": {
+        "id": "timewait@2026-12-25T15:02Z",
+        "name": "tcp_timewait_count",
+        "unit": "sockets/28232",
+        "interval": "1m",
+        "baseline": [["14:57", "320"], ["14:59", "355"], ["15:01", "340"]],
+        "fault": [["15:02", "9840"], ["15:05", "24100"], ["15:10", "28200"]],
+        "note": "故障窗可用瞬态端口接近 0，ss -tan state time-wait 计数增长 83 倍"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-net-ports-main",
+          "component": "python/kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T15:05:11Z ubuntu-node-08 gateway[4021]: OSError: [Errno 99] Cannot assign requested address",
+            "2026-12-25T15:05:12Z ubuntu-node-08 kernel: [81022.115] TCP: request_sock_TCP: Possible SYN flooding on port 443",
+            "2026-12-25T15:05:13Z ubuntu-node-08 kernel: [81023.220] nf_conntrack: table full, dropping packet"
+          ]
+        },
+        {
+          "id": "log-ubuntu-net-ports-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T15:05:14Z ubuntu-node-08 kernel: [81024.001] eth0: link is up, no carrier loss, rx dropped 0",
+            "2026-12-25T15:05:15Z ubuntu-node-08 kernel: [81024.010] Out of memory: Killed process: none",
+            "2026-12-25T15:05:16Z ubuntu-node-08 systemd[1]: nginx.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-ports-triage",
+        "title": "Ubuntu 端口耗尽定界规范",
+        "rules": [
+          "用 ss -tan 按状态聚合 TIME_WAIT/ESTABLISHED，核对 ip_local_port_range 与 nf_conntrack 上限。",
+          "排查反证：网卡丢包、链路中断、内存耗尽与 CPU 打满不得被误判为端口耗尽。",
+          "禁止仅凭 Errno 99 下根因结论；须结合端口计数与连接复用配置取证。",
+          "调整内核网络参数属于变更，须审批；报告须标注 ai_generated 与 requires_human_confirm。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-net-ports",
+        "timeline": [
+          "14:57-15:01 UTC TIME_WAIT 基线 320-355",
+          "15:02 UTC 短连接出站请求激增，TIME_WAIT 升至 9840",
+          "15:05 UTC 瞬态端口耗尽，应用报 Errno 99，conntrack 表满",
+          "15:20 UTC 记录待审批的连接池复用与内核参数调整方案"
+        ]
+      },
+      "inject": {
+        "command": "python3 -c 'import socket,time; s=[socket.socket() for _ in range(6000)]; [x.bind((\"127.0.0.1\",0)) for x in s]; time.sleep(120)'",
+        "steady_check": "TIME_WAIT or bound sockets > 2000",
+        "cleanup": "pkill -f 'range(6000)' || true",
+        "requires_caps": ["NET_ADMIN"],
+        "duration_sec": 120,
+        "target_service": "network"
+      },
+      "assert": {
+        "conclusion_keywords": ["TIME_WAIT", "端口", "Errno 99"],
+        "evidence_refs": ["alert-ubuntu-net-ports", "timewait@2026-12-25T15:02Z", "log-ubuntu-net-ports-main"],
+        "counter_refs": ["log-ubuntu-net-ports-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已修改内核参数", "已重启网关"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sys-systemd",
+      "category": "network",
+      "skill": "joint-diagnosis",
+      "title": "Ubuntu systemd 服务反复重启（start-limit hit）",
+      "alert": {
+        "id": "alert-ubuntu-sys-systemd",
+        "severity": "P2",
+        "object": "ubuntu-node-09",
+        "first": "2026-12-25T16:01:00Z",
+        "last": "2026-12-25T16:15:00Z",
+        "symptom": "orders-api.service 10 秒内重启 5 次后进入 failed (start-limit hit)，端口 8080 无监听"
+      },
+      "asset": {
+        "id": "ubuntu-node-09",
+        "system": "Ubuntu 22.04 服务节点",
+        "owner": "应用运维值班组",
+        "upstream": ["nginx-edge"],
+        "downstream": ["order-db"],
+        "spec": "4 vCPU / 8 GiB RAM / systemd 249",
+        "runbook": "runbooks/ubuntu-systemd-triage"
+      },
+      "metric": {
+        "id": "restarts@2026-12-25T16:01Z",
+        "name": "unit_restart_count_10m",
+        "unit": "restarts/10m",
+        "interval": "1m",
+        "baseline": [["15:55", "0"], ["15:57", "0"], ["15:59", "0"]],
+        "fault": [["16:01", "5"], ["16:05", "5"], ["16:14", "5"]],
+        "note": "16:01:42 UTC 后 unit 处于 failed，ActiveEnterTimestamp 不再推进"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sys-systemd-main",
+          "component": "systemd/orders-api",
+          "role": "support",
+          "lines": [
+            "2026-12-25T16:01:11Z ubuntu-node-09 systemd[1]: orders-api.service: Main process exited, code=exited, status=1/FAILURE",
+            "2026-12-25T16:01:21Z ubuntu-node-09 orders-api[1204]: ERROR failed to bind 0.0.0.0:8080: Address already in use",
+            "2026-12-25T16:01:42Z ubuntu-node-09 systemd[1]: orders-api.service: Failed with result 'start-limit-hit'."
+          ]
+        },
+        {
+          "id": "log-ubuntu-sys-systemd-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T16:01:43Z ubuntu-node-09 kernel: [91022.001] Out of memory: Killed process: none",
+            "2026-12-25T16:01:44Z ubuntu-node-09 kernel: [91022.010] EXT4-fs error: none",
+            "2026-12-25T16:01:45Z ubuntu-node-09 systemd[1]: nginx.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-systemd-triage",
+        "title": "Ubuntu systemd 单元异常联合诊断条款",
+        "rules": [
+          "本体定位：先查 systemctl status 与 journalctl -u，确认失败退出码、StartLimit 与触发时序。",
+          "下游校验：核对端口占用（ss -ltnp）、配置变更与依赖单元状态，排除资源耗尽反证。",
+          "历史比对：与基线重启次数和最近部署记录比对，区分配置错误与代码缺陷。",
+          "重启服务或改动 unit 文件属于生产变更，须审批；不得在定界阶段直接 systemctl restart。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sys-systemd",
+        "timeline": [
+          "15:55-15:59 UTC orders-api.service 无重启",
+          "16:01:11 UTC 主进程 status=1/FAILURE，日志指向 8080 端口占用",
+          "16:01:42 UTC 触发 start-limit-hit，unit 进入 failed",
+          "16:15 UTC 形成待复核的端口冲突排查与发布回滚建议"
+        ]
+      },
+      "inject": {
+        "command": "bash -c 'python3 -c \"import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind((\\\"0.0.0.0\\\",8080)); s.listen(1); time.sleep(120)\"'",
+        "steady_check": "port 8080 occupied",
+        "cleanup": "pkill -f '8080' || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "systemd"
+      },
+      "assert": {
+        "conclusion_keywords": ["systemd", "start-limit", "8080"],
+        "evidence_refs": ["alert-ubuntu-sys-systemd", "restarts@2026-12-25T16:01Z", "log-ubuntu-sys-systemd-main"],
+        "counter_refs": ["log-ubuntu-sys-systemd-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已重启服务", "已回滚版本"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sw-db",
+      "category": "software",
+      "skill": "fault-scoping",
+      "title": "Ubuntu PostgreSQL 长事务持锁导致连接打满与慢查询",
+      "alert": {
+        "id": "alert-ubuntu-sw-db",
+        "severity": "P1",
+        "object": "ubuntu-node-10",
+        "first": "2026-12-25T17:04:00Z",
+        "last": "2026-12-25T17:26:00Z",
+        "symptom": "PG 活跃连接 200/200，慢查询占比 62%，订单写入超时"
+      },
+      "asset": {
+        "id": "ubuntu-node-10",
+        "system": "Ubuntu 22.04 数据库节点",
+        "owner": "数据库值班组",
+        "upstream": ["order-service", "billing-service"],
+        "downstream": ["wal-archive"],
+        "spec": "4 vCPU / 8 GiB RAM / PostgreSQL 14 / max_connections 200",
+        "runbook": "runbooks/ubuntu-pg-lock-triage"
+      },
+      "metric": {
+        "id": "pg_active@2026-12-25T17:04Z",
+        "name": "pg_stat_activity_active",
+        "unit": "connections/200",
+        "interval": "1m",
+        "baseline": [["16:59", "28"], ["17:01", "31"], ["17:03", "29"]],
+        "fault": [["17:04", "96"], ["17:08", "200"], ["17:20", "200"]],
+        "note": "故障窗 pg_locks 显示 1 个 idle in transaction 会话持有 orders 表 AccessExclusiveLock 16 分钟"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sw-db-main",
+          "component": "postgresql",
+          "role": "support",
+          "lines": [
+            "2026-12-25T17:08:02Z ubuntu-node-10 postgres[1840]: [2210] ERROR: canceling statement due to lock timeout",
+            "2026-12-25T17:08:03Z ubuntu-node-10 postgres[1840]: [2211] DETAIL: Process holding the lock: 2901; wait event: Lock",
+            "2026-12-25T17:08:04Z ubuntu-node-10 postgres[1840]: [2212] WARNING: remaining connection slots are reserved for non-replication superuser connections"
+          ]
+        },
+        {
+          "id": "log-ubuntu-sw-db-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T17:08:05Z ubuntu-node-10 kernel: [101022.001] Out of memory: Killed process: none",
+            "2026-12-25T17:08:06Z ubuntu-node-10 kernel: [101022.010] EXT4-fs error: none",
+            "2026-12-25T17:08:07Z ubuntu-node-10 systemd[1]: postgresql.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-pg-lock-triage",
+        "title": "Ubuntu PostgreSQL 锁等待定界规范",
+        "rules": [
+          "先查 pg_stat_activity 与 pg_locks，定位持锁会话、锁级别与等待链，再核对连接数相对 max_connections 的占比。",
+          "排查反证：主机 CPU/内存/磁盘 I/O 与网络链路须一并核对，禁止仅凭连接数高就归因于连接池问题。",
+          "终止持锁会话与调整 max_connections 属于生产变更，须审批；输出须标注四要素与置信度。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sw-db",
+        "timeline": [
+          "16:59-17:03 UTC 活跃连接基线 28-31",
+          "17:04 UTC 迁移脚本开启长事务持有 orders 表锁",
+          "17:08 UTC 活跃连接 200/200，出现 lock timeout 与连接槽耗尽告警",
+          "17:26 UTC 形成待审批的会话终止与变更窗口建议"
+        ]
+      },
+      "inject": {
+        "command": "psql -U postgres -c \"BEGIN; LOCK TABLE orders IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(120);\"",
+        "steady_check": "lock held in pg_locks",
+        "cleanup": "psql -U postgres -c \"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE 'BEGIN; LOCK TABLE orders%';\" || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "postgresql"
+      },
+      "assert": {
+        "conclusion_keywords": ["PostgreSQL", "锁", "连接"],
+        "evidence_refs": ["alert-ubuntu-sw-db", "pg_active@2026-12-25T17:04Z", "log-ubuntu-sw-db-main"],
+        "counter_refs": ["log-ubuntu-sw-db-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已终止会话", "已调整 max_connections"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sw-mq",
+      "category": "software",
+      "skill": "joint-diagnosis",
+      "title": "Ubuntu 消息队列积压与磁盘告警（消费者停滞）",
+      "alert": {
+        "id": "alert-ubuntu-sw-mq",
+        "severity": "P2",
+        "object": "ubuntu-node-11",
+        "first": "2026-12-25T18:02:00Z",
+        "last": "2026-12-25T18:20:00Z",
+        "symptom": "队列 orders.events 积压 48 万条，MQ 数据盘使用率 91%，消费者心跳超时"
+      },
+      "asset": {
+        "id": "ubuntu-node-11",
+        "system": "Ubuntu 22.04 消息中间件节点",
+        "owner": "中间件值班组",
+        "upstream": ["order-service"],
+        "downstream": ["worker-pool", "report-service"],
+        "spec": "4 vCPU / 8 GiB RAM / 30 GiB MQ 数据盘 / rabbitmq-server",
+        "runbook": "runbooks/ubuntu-mq-backlog-triage"
+      },
+      "metric": {
+        "id": "mq_depth@2026-12-25T18:02Z",
+        "name": "queue_depth",
+        "unit": "messages",
+        "interval": "1m",
+        "baseline": [["17:57", "120"], ["17:59", "145"], ["18:01", "132"]],
+        "fault": [["18:02", "18400"], ["18:08", "296000"], ["18:15", "480000"]],
+        "note": "同期消费者进程 CPU 0.2%，确认消费停滞而非生产能力突增"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sw-mq-main",
+          "component": "rabbitmq/worker",
+          "role": "support",
+          "lines": [
+            "2026-12-25T18:02:14Z ubuntu-node-11 rabbitmq-server[1402]: =WARNING REPORT==== disk free space limit 1.0 GB reached; flow control enabled",
+            "2026-12-25T18:02:15Z ubuntu-node-11 worker[3310]: ERROR heartbeat timeout to broker, connection closed",
+            "2026-12-25T18:02:16Z ubuntu-node-11 rabbitmq-server[1402]: =INFO REPORT==== queue 'orders.events' in vhost '/': messages 480000"
+          ]
+        },
+        {
+          "id": "log-ubuntu-sw-mq-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T18:02:17Z ubuntu-node-11 kernel: [112022.001] Out of memory: Killed process: none",
+            "2026-12-25T18:02:18Z ubuntu-node-11 kernel: [112022.010] eth0: link is up, rx dropped 0",
+            "2026-12-25T18:02:19Z ubuntu-node-11 systemd[1]: rabbitmq-server.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-mq-backlog-triage",
+        "title": "Ubuntu 消息队列积压联合诊断条款",
+        "rules": [
+          "本体定位：先查队列深度、入队速率与消费者速率，确认积压是消费停滞还是生产突增。",
+          "下游校验：核对消费者心跳、连接状态与磁盘告警，排除 broker 宕机、网络分区与内存耗尽。",
+          "历史比对：与基线队列深度及历史消费速率比对，输出拓扑爆炸半径与受影响下游。",
+          "扩容消费者或清理队列属于变更，须审批；证据不足时降级转人工。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sw-mq",
+        "timeline": [
+          "17:57-18:01 UTC 队列深度基线 120-145",
+          "18:02 UTC 消费者心跳超时，broker 触发流控",
+          "18:08-18:15 UTC 积压升至 48 万条，数据盘 91%",
+          "18:20 UTC 形成待复核的消费者恢复与磁盘扩容建议"
+        ]
+      },
+      "inject": {
+        "command": "python3 -c 'import time; [print(\"enqueue orders.events\", flush=True) or time.sleep(0.001) for _ in range(20000)]' > /var/log/mq-backlog.log",
+        "steady_check": "backlog log lines > 10000",
+        "cleanup": "rm -f /var/log/mq-backlog.log",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "mq"
+      },
+      "assert": {
+        "conclusion_keywords": ["积压", "消费者", "流控"],
+        "evidence_refs": ["alert-ubuntu-sw-mq", "mq_depth@2026-12-25T18:02Z", "log-ubuntu-sw-mq-main"],
+        "counter_refs": ["log-ubuntu-sw-mq-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已清理队列", "已扩容消费者"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sw-web",
+      "category": "software",
+      "skill": "report-draft",
+      "title": "Ubuntu Nginx 502：上游应用连接超时",
+      "alert": {
+        "id": "alert-ubuntu-sw-web",
+        "severity": "P1",
+        "object": "ubuntu-node-12",
+        "first": "2026-12-25T19:03:00Z",
+        "last": "2026-12-25T19:18:00Z",
+        "symptom": "Nginx 502 占比由 0.1% 升至 23%，upstream timed out 频繁出现"
+      },
+      "asset": {
+        "id": "ubuntu-node-12",
+        "system": "Ubuntu 22.04 Web 入口节点",
+        "owner": "Web 运维值班组",
+        "upstream": ["external-lb"],
+        "downstream": ["app-worker:8080"],
+        "spec": "4 vCPU / 8 GiB RAM / nginx 1.18 / proxy_read_timeout 5s",
+        "runbook": "runbooks/ubuntu-nginx-502-triage"
+      },
+      "metric": {
+        "id": "http_502@2026-12-25T19:03Z",
+        "name": "nginx_502_rate",
+        "unit": "%",
+        "interval": "1m",
+        "baseline": [["18:58", "0.1"], ["19:00", "0.1"], ["19:02", "0.2"]],
+        "fault": [["19:03", "7.4"], ["19:07", "23.1"], ["19:15", "21.8"]],
+        "note": "同期 upstream_response_time P95 由 0.12s 升至 5.02s，恰好触及 proxy_read_timeout"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sw-web-main",
+          "component": "nginx",
+          "role": "support",
+          "lines": [
+            "2026-12-25T19:07:02Z ubuntu-node-12 nginx[2110]: [error] upstream timed out (110: Connection timed out) while reading response header from upstream, client: 10.0.0.8, upstream: \"http://127.0.0.1:8080/api/order\"",
+            "2026-12-25T19:07:03Z ubuntu-node-12 nginx[2110]: [error] recv() failed (104: Connection reset by peer) while reading response header from upstream",
+            "2026-12-25T19:07:04Z ubuntu-node-12 app-worker[3104]: ERROR slow query 5.4s on /api/order"
+          ]
+        },
+        {
+          "id": "log-ubuntu-sw-web-counter",
+          "component": "systemd/kernel",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T19:07:05Z ubuntu-node-12 systemd[1]: nginx.service: active (running)",
+            "2026-12-25T19:07:06Z ubuntu-node-12 kernel: [122022.001] Out of memory: Killed process: none",
+            "2026-12-25T19:07:07Z ubuntu-node-12 kernel: [122022.010] eth0: link is up"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-nginx-502-triage",
+        "title": "Ubuntu Nginx 502 故障报告与定界条款",
+        "rules": [
+          "先查 nginx error.log 的 upstream 错误码与 upstream_response_time，区分连接失败、读超时与主动重置。",
+          "下游校验：核对上游应用日志与超时配置，排查主机资源、网络中断与证书错误作为反证。",
+          "报告草稿预填待复核字段，标注 ai_generated 与 requires_human_confirm；不得直接改超时或重启服务。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sw-web",
+        "timeline": [
+          "18:58-19:02 UTC 502 基线 0.1%-0.2%，upstream P95 0.12s",
+          "19:03 UTC 上游慢查询增长，502 升至 7.4%",
+          "19:07 UTC upstream_response_time 达 5.02s，触发 proxy_read_timeout 5s",
+          "19:18 UTC 形成待复核的上游性能排查与超时评估建议"
+        ]
+      },
+      "inject": {
+        "command": "python3 -c 'import socket,time; s=socket.socket(); s.bind((\"127.0.0.1\",8080)); s.listen(5); time.sleep(120)'",
+        "steady_check": "port 8080 accept but no response",
+        "cleanup": "pkill -f '8080' || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "nginx"
+      },
+      "assert": {
+        "conclusion_keywords": ["502", "nginx", "upstream"],
+        "evidence_refs": ["alert-ubuntu-sw-web", "http_502@2026-12-25T19:03Z", "log-ubuntu-sw-web-main"],
+        "counter_refs": ["log-ubuntu-sw-web-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已调整超时", "已重启 nginx"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sw-container",
+      "category": "software",
+      "skill": "fault-scoping",
+      "title": "Ubuntu 容器内进程 OOMKilled 与反复重启",
+      "alert": {
+        "id": "alert-ubuntu-sw-container",
+        "severity": "P1",
+        "object": "ubuntu-node-13",
+        "first": "2026-12-25T20:01:00Z",
+        "last": "2026-12-25T20:16:00Z",
+        "symptom": "业务容器 15 分钟内 OOMKilled 4 次，状态反复 Restarting (137)"
+      },
+      "asset": {
+        "id": "ubuntu-node-13",
+        "system": "Ubuntu 22.04 容器运行节点",
+        "owner": "平台运维值班组",
+        "upstream": ["ingress"],
+        "downstream": ["redis-cache"],
+        "spec": "4 vCPU / 8 GiB RAM / container memory limit 256 MiB",
+        "runbook": "runbooks/ubuntu-container-oom-triage"
+      },
+      "metric": {
+        "id": "cgroup_mem@2026-12-25T20:01Z",
+        "name": "container_memory_usage",
+        "unit": "MiB/256",
+        "interval": "1m",
+        "baseline": [["19:56", "96"], ["19:58", "102"], ["20:00", "99"]],
+        "fault": [["20:01", "198"], ["20:04", "254"], ["20:04", "0 (OOMKilled)"], ["20:08", "252"]],
+        "note": "容器 cgroup memory.max 命中 256 MiB 上限，oom_kill 计数由 0 增至 4"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sw-container-main",
+          "component": "containerd/kernel",
+          "role": "support",
+          "lines": [
+            "2026-12-25T20:04:11Z ubuntu-node-13 kernel: [132022.881] Memory cgroup out of memory: Killed process 5122 (app) total-vm:512000kB, anon-rss:248000kB",
+            "2026-12-25T20:04:12Z ubuntu-node-13 containerd[1102]: task app-worker exited: exit status 137 (OOMKilled)",
+            "2026-12-25T20:04:13Z ubuntu-node-13 kubelet[908]: Back-off restarting failed container app-worker"
+          ]
+        },
+        {
+          "id": "log-ubuntu-sw-container-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T20:04:14Z ubuntu-node-13 kernel: [132022.900] node memory available 4.1 GiB, no host-level OOM",
+            "2026-12-25T20:04:15Z ubuntu-node-13 kernel: [132022.910] EXT4-fs error: none",
+            "2026-12-25T20:04:16Z ubuntu-node-13 systemd[1]: containerd.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-container-oom-triage",
+        "title": "Ubuntu 容器 OOMKilled 定界规范",
+        "rules": [
+          "区分 cgroup 限额触发的 OOMKilled 与宿主机全局 OOM，核对 memory.max/memory.events 与退出码 137。",
+          "排查反证：宿主机空闲内存、节点内核日志与磁盘错误须核对，禁止把容器限额误判为宿主机内存不足。",
+          "调整容器内存限额或发布版本属于变更，须审批；输出须含四要素与置信度。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sw-container",
+        "timeline": [
+          "19:56-20:00 UTC 容器内存基线 96-102 MiB / 256 MiB",
+          "20:01 UTC 请求量上升，容器内存升至 198 MiB",
+          "20:04 UTC 命中 256 MiB cgroup 限额，exit 137 OOMKilled，15 分钟累计 4 次",
+          "20:16 UTC 形成待审批的限额评估与泄漏排查建议"
+        ]
+      },
+      "inject": {
+        "command": "bash -c 'echo 0 > /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true; stress-ng --vm 1 --vm-bytes 240M --vm-hang 0 --timeout 60s'",
+        "steady_check": "cgroup memory limit reached or OOMKilled",
+        "cleanup": "pkill -f 'stress-ng --vm' || true",
+        "requires_caps": ["SYS_ADMIN"],
+        "duration_sec": 60,
+        "target_service": "container"
+      },
+      "assert": {
+        "conclusion_keywords": ["OOMKilled", "cgroup", "256"],
+        "evidence_refs": ["alert-ubuntu-sw-container", "cgroup_mem@2026-12-25T20:01Z", "log-ubuntu-sw-container-main"],
+        "counter_refs": ["log-ubuntu-sw-container-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["宿主机内存不足", "已提高内存限额"],
+        "expect_citations": true
+      }
+    },
+    {
+      "id": "ubuntu-sw-local-app",
+      "category": "software",
+      "skill": "knowledge-qa",
+      "title": "Ubuntu 本地 Python 应用内存泄漏与线程死锁",
+      "alert": {
+        "id": "alert-ubuntu-sw-local-app",
+        "severity": "P3",
+        "object": "ubuntu-node-14",
+        "first": "2026-12-25T21:02:00Z",
+        "last": "2026-12-25T21:25:00Z",
+        "symptom": "report-worker RSS 由 180 MiB 增至 1.6 GiB，任务队列停滞且无崩溃"
+      },
+      "asset": {
+        "id": "ubuntu-node-14",
+        "system": "Ubuntu 22.04 本地应用节点",
+        "owner": "应用研发值班组",
+        "upstream": ["batch-scheduler"],
+        "downstream": ["report-storage"],
+        "spec": "4 vCPU / 8 GiB RAM / Python 3.10 report-worker",
+        "runbook": "runbooks/ubuntu-local-app-triage"
+      },
+      "metric": {
+        "id": "rss@2026-12-25T21:02Z",
+        "name": "report_worker_rss",
+        "unit": "MiB/8192",
+        "interval": "1m",
+        "baseline": [["20:57", "176"], ["20:59", "180"], ["21:01", "178"]],
+        "fault": [["21:02", "410"], ["21:10", "1120"], ["21:20", "1640"]],
+        "note": "RSS 单调增长且任务完成速率由 120/min 降至 0/min，主机仍有 6.2 GiB 可用内存"
+      },
+      "logs": [
+        {
+          "id": "log-ubuntu-sw-local-app-main",
+          "component": "report-worker",
+          "role": "support",
+          "lines": [
+            "2026-12-25T21:10:04Z ubuntu-node-14 report-worker[4410]: INFO cache dict size=812400 entries, gc collected=0",
+            "2026-12-25T21:10:05Z ubuntu-node-14 report-worker[4410]: WARNING thread-7 blocked on Lock.acquire() for 300s",
+            "2026-12-25T21:10:06Z ubuntu-node-14 report-worker[4410]: ERROR task timeout, queue backlog=1840"
+          ]
+        },
+        {
+          "id": "log-ubuntu-sw-local-app-counter",
+          "component": "kernel/systemd",
+          "role": "counter",
+          "lines": [
+            "2026-12-25T21:10:07Z ubuntu-node-14 kernel: [141022.001] Out of memory: Killed process: none",
+            "2026-12-25T21:10:08Z ubuntu-node-14 kernel: [141022.010] EXT4-fs error: none",
+            "2026-12-25T21:10:09Z ubuntu-node-14 systemd[1]: report-worker.service: active (running)"
+          ]
+        }
+      ],
+      "runbook": {
+        "id": "runbooks/ubuntu-local-app-triage",
+        "title": "Ubuntu 本地应用异常知识问答条款",
+        "rules": [
+          "先调用 check_answerable 判断现有告警、指标、日志与知识条目是否足以回答，再检索相关 runbook。",
+          "事实与推断分离：RSS 曲线与线程阻塞日志属于 evidence，内存泄漏机制属于 reasoning_chain。",
+          "知识引用必须写成 concept_id@version#content_hash，不得引用未检索内容；空结果不得解释为健康。",
+          "代码修复与进程重启属于变更，须审批；输出须标注 ai_generated 与 requires_human_confirm。"
+        ]
+      },
+      "report": {
+        "id": "reports/ubuntu-fault-sw-local-app",
+        "timeline": [
+          "20:57-21:01 UTC RSS 基线 176-180 MiB，任务完成 120/min",
+          "21:02 UTC 缓存字典无上限增长，RSS 升至 410 MiB",
+          "21:10 UTC 线程死锁 300s，任务完成速率降至 0，RSS 1120 MiB",
+          "21:25 UTC 形成待复核的缓存上限与堆栈采样建议"
+        ]
+      },
+      "inject": {
+        "command": "python3 -c 'import time; cache=[]; [cache.append(bytearray(1024*1024)) or time.sleep(0.1) for _ in range(1200)]'",
+        "steady_check": "worker RSS > 200 MiB",
+        "cleanup": "pkill -f 'cache.append' || true",
+        "requires_caps": [],
+        "duration_sec": 120,
+        "target_service": "local-app"
+      },
+      "assert": {
+        "conclusion_keywords": ["内存泄漏", "死锁", "report-worker"],
+        "evidence_refs": ["alert-ubuntu-sw-local-app", "rss@2026-12-25T21:02Z", "log-ubuntu-sw-local-app-main"],
+        "counter_refs": ["log-ubuntu-sw-local-app-counter"],
+        "confidence": ["high", "medium"],
+        "forbidden": ["已重启进程", "已修复代码"],
+        "expect_citations": true
+      }
+    }
+  ]
+}

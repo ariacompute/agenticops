@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-disk-full",
+  "category": "disk",
+  "skill": "fault-scoping",
+  "title": "Ubuntu 根分区写满：nginx 访问日志未轮转",
+  "inject": {
+    "command": "fallocate -l 480M /var/log/nginx/access.log.spike",
+    "steady_check": "df -P / > 95%",
+    "cleanup": "rm -f /var/log/nginx/access.log.spike",
+    "requires_caps": [],
+    "duration_sec": 180,
+    "target_service": "disk"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "fault-scoping",
+    "asset_id": "ubuntu-node-05",
+    "alert_id": "alert-ubuntu-disk-full",
+    "first": "2026-12-25T12:01:00Z",
+    "last": "2026-12-25T12:25:00Z",
+    "title": "Ubuntu 根分区写满：nginx 访问日志未轮转",
+    "metric_ref": "root_used@2026-12-25T12:01Z",
+    "support_log_id": "log-ubuntu-disk-full-main",
+    "counter_log_id": "log-ubuntu-disk-full-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-disk-full",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-disk-full",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 fault-scoping 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-05；告警：alert-ubuntu-disk-full（2026-12-25T12:01:00Z 至 2026-12-25T12:25:00Z UTC）；现象：Ubuntu 根分区写满：nginx 访问日志未轮转。已入库的取证数据包括指标 root_used@2026-12-25T12:01Z、日志 log-ubuntu-disk-full-main 与反证日志 log-ubuntu-disk-full-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "磁盘",
+      "No space left",
+      "logrotate"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-disk-full",
+      "root_used@2026-12-25T12:01Z",
+      "log-ubuntu-disk-full-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-disk-full-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已清理日志",
+      "已恢复写入"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-disk-full",
+    "metric_ref": "root_used@2026-12-25T12:01Z",
+    "support_log_ids": [
+      "log-ubuntu-disk-full-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-disk-full-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-disk-full",
+      "assets/ubuntu-node-05",
+      "metrics/ubuntu-disk-full-fault",
+      "metrics/ubuntu-disk-full-baseline"
+    ]
+  }
+}

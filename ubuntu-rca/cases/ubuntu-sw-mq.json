@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-sw-mq",
+  "category": "software",
+  "skill": "joint-diagnosis",
+  "title": "Ubuntu 消息队列积压与磁盘告警（消费者停滞）",
+  "inject": {
+    "command": "python3 -c 'import time; [print(\"enqueue orders.events\", flush=True) or time.sleep(0.001) for _ in range(20000)]' > /var/log/mq-backlog.log",
+    "steady_check": "backlog log lines > 10000",
+    "cleanup": "rm -f /var/log/mq-backlog.log",
+    "requires_caps": [],
+    "duration_sec": 120,
+    "target_service": "mq"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "joint-diagnosis",
+    "asset_id": "ubuntu-node-11",
+    "alert_id": "alert-ubuntu-sw-mq",
+    "first": "2026-12-25T18:02:00Z",
+    "last": "2026-12-25T18:20:00Z",
+    "title": "Ubuntu 消息队列积压与磁盘告警（消费者停滞）",
+    "metric_ref": "mq_depth@2026-12-25T18:02Z",
+    "support_log_id": "log-ubuntu-sw-mq-main",
+    "counter_log_id": "log-ubuntu-sw-mq-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-sw-mq",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-sw-mq",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 joint-diagnosis 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-11；告警：alert-ubuntu-sw-mq（2026-12-25T18:02:00Z 至 2026-12-25T18:20:00Z UTC）；现象：Ubuntu 消息队列积压与磁盘告警（消费者停滞）。已入库的取证数据包括指标 mq_depth@2026-12-25T18:02Z、日志 log-ubuntu-sw-mq-main 与反证日志 log-ubuntu-sw-mq-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "积压",
+      "消费者",
+      "流控"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-sw-mq",
+      "mq_depth@2026-12-25T18:02Z",
+      "log-ubuntu-sw-mq-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-sw-mq-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已清理队列",
+      "已扩容消费者"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-sw-mq",
+    "metric_ref": "mq_depth@2026-12-25T18:02Z",
+    "support_log_ids": [
+      "log-ubuntu-sw-mq-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-sw-mq-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-sw-mq",
+      "assets/ubuntu-node-11",
+      "metrics/ubuntu-sw-mq-fault",
+      "metrics/ubuntu-sw-mq-baseline"
+    ]
+  }
+}

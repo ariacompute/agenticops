@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-mem-swap",
+  "category": "memory",
+  "skill": "joint-diagnosis",
+  "title": "Ubuntu Swap 抖动与 page allocation stalls 导致接口卡顿",
+  "inject": {
+    "command": "stress-ng --vm 2 --vm-bytes 2600M --vm-hang 1 --timeout 120s",
+    "steady_check": "swap used > 128 MiB or si/so > 0",
+    "cleanup": "pkill -f 'stress-ng --vm' || true",
+    "requires_caps": [],
+    "duration_sec": 120,
+    "target_service": "swap"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "joint-diagnosis",
+    "asset_id": "ubuntu-node-04",
+    "alert_id": "alert-ubuntu-mem-swap",
+    "first": "2026-12-25T11:03:00Z",
+    "last": "2026-12-25T11:22:00Z",
+    "title": "Ubuntu Swap 抖动与 page allocation stalls 导致接口卡顿",
+    "metric_ref": "swap_so@2026-12-25T11:03Z",
+    "support_log_id": "log-ubuntu-mem-swap-main",
+    "counter_log_id": "log-ubuntu-mem-swap-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-mem-swap",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-mem-swap",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 joint-diagnosis 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-04；告警：alert-ubuntu-mem-swap（2026-12-25T11:03:00Z 至 2026-12-25T11:22:00Z UTC）；现象：Ubuntu Swap 抖动与 page allocation stalls 导致接口卡顿。已入库的取证数据包括指标 swap_so@2026-12-25T11:03Z、日志 log-ubuntu-mem-swap-main 与反证日志 log-ubuntu-mem-swap-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "Swap",
+      "抖动",
+      "kswapd"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-mem-swap",
+      "swap_so@2026-12-25T11:03Z",
+      "log-ubuntu-mem-swap-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-mem-swap-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已关闭 swap",
+      "已扩容内存"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-mem-swap",
+    "metric_ref": "swap_so@2026-12-25T11:03Z",
+    "support_log_ids": [
+      "log-ubuntu-mem-swap-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-mem-swap-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-mem-swap",
+      "assets/ubuntu-node-04",
+      "metrics/ubuntu-mem-swap-fault",
+      "metrics/ubuntu-mem-swap-baseline"
+    ]
+  }
+}

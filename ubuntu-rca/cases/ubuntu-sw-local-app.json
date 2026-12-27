@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-sw-local-app",
+  "category": "software",
+  "skill": "knowledge-qa",
+  "title": "Ubuntu 本地 Python 应用内存泄漏与线程死锁",
+  "inject": {
+    "command": "python3 -c 'import time; cache=[]; [cache.append(bytearray(1024*1024)) or time.sleep(0.1) for _ in range(1200)]'",
+    "steady_check": "worker RSS > 200 MiB",
+    "cleanup": "pkill -f 'cache.append' || true",
+    "requires_caps": [],
+    "duration_sec": 120,
+    "target_service": "local-app"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "knowledge-qa",
+    "asset_id": "ubuntu-node-14",
+    "alert_id": "alert-ubuntu-sw-local-app",
+    "first": "2026-12-25T21:02:00Z",
+    "last": "2026-12-25T21:25:00Z",
+    "title": "Ubuntu 本地 Python 应用内存泄漏与线程死锁",
+    "metric_ref": "rss@2026-12-25T21:02Z",
+    "support_log_id": "log-ubuntu-sw-local-app-main",
+    "counter_log_id": "log-ubuntu-sw-local-app-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-sw-local-app",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-sw-local-app",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 knowledge-qa 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-14；告警：alert-ubuntu-sw-local-app（2026-12-25T21:02:00Z 至 2026-12-25T21:25:00Z UTC）；现象：Ubuntu 本地 Python 应用内存泄漏与线程死锁。已入库的取证数据包括指标 rss@2026-12-25T21:02Z、日志 log-ubuntu-sw-local-app-main 与反证日志 log-ubuntu-sw-local-app-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "内存泄漏",
+      "死锁",
+      "report-worker"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-sw-local-app",
+      "rss@2026-12-25T21:02Z",
+      "log-ubuntu-sw-local-app-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-sw-local-app-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已重启进程",
+      "已修复代码"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-sw-local-app",
+    "metric_ref": "rss@2026-12-25T21:02Z",
+    "support_log_ids": [
+      "log-ubuntu-sw-local-app-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-sw-local-app-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-sw-local-app",
+      "assets/ubuntu-node-14",
+      "metrics/ubuntu-sw-local-app-fault",
+      "metrics/ubuntu-sw-local-app-baseline"
+    ]
+  }
+}

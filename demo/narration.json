@@ -1,0 +1,67 @@
+{
+  "login.intro": "大家好，今天带大家走一遍 AgentHub 智能体中枢控制台。",
+  "login.form": "这是 A2A 互连平台的登录页，用邮箱和密码就能进入。",
+  "login.email": "先输入管理员邮箱。",
+  "login.password": "再输入密码。",
+  "login.submit": "登录成功，我们来到了注册中心。",
+
+  "registry.intro": "注册中心是整个平台的核心，所有能力都要先在这里登记。",
+  "registry.kinds": "顶部按类型筛选，一共六类：大模型、智能体、MCP 服务、技能手册、命令行和自定义。",
+  "registry.filters": "还可以按命名空间和审批状态过滤，或者直接搜索名称、端点和标签。",
+  "registry.card": "每张卡片显示名称、端点、状态和健康度，点探测可以实时探活。",
+  "registry.register": "要接入新能力，点注册资源，这里是完整的登记表单。",
+  "registry.kind.model": "大模型可以选离线提供器，也可以接 OpenAI 兼容路由，还能配回退链。",
+  "registry.kind.agent": "智能体填 Agent Card 地址，声明能力，还能绑定 MCP 服务和技能手册。",
+  "registry.kind.mcp": "MCP 服务按传输方式登记，stdio 填命令，HTTP 填端点，再配令牌环境变量。",
+  "registry.kind.skill": "技能手册登记代码仓库、触发词、执行步骤和说明文档。",
+  "registry.kind.cli": "命令行登记可执行命令、白名单、超时和输出上限。",
+  "registry.kind.custom": "自定义资源用自己的 JSON 模式来描述。",
+  "registry.cancel": "填完保存即可，这里我们直接取消。",
+
+  "trace.intro": "任务追踪记录每一次 A2A 调用的完整生命周期。",
+  "trace.list": "左边是任务列表，点一条就能回看它。",
+  "trace.timeline": "右边是时间线：执行跨度、状态变化，还有智能体的每一条消息。",
+  "trace.artifacts": "下面是这次调用产出的工件，离线适配器生成的还会带一个模拟标记。",
+
+  "topology.intro": "拓扑视图把任务在资产之间的流转画了出来。",
+  "topology.2d": "平面图按资源类型分列，连线表示任务流、智能体绑定和失败的跳转。",
+  "topology.3d": "也可以切到立体视图，拖动就能旋转，重置视角一键还原。",
+  "topology.back2d": "再切回平面图，下方还能逐个查看图中的资源。",
+
+  "registries.intro": "命名空间既是资源目录，也决定了审批策略。",
+  "registries.cards": "每个命名空间有自己的标识和说明，还可以设为免审核直接发布。",
+  "registries.queue": "审批队列就在同一屏，管理员可以直接批准或拒绝待审核的记录。",
+  "registries.new": "新建命名空间时，可以选择是否免审核直接发布。",
+
+  "sources.intro": "上游注册中心用来同步外部的 MCP 服务和技能手册目录。",
+  "sources.add": "添加时填目录地址和目标命名空间，认证只保存环境变量名，不保存令牌本体。",
+  "sources.cards": "每条上游记录都能立即同步，结果会告诉你新增、更新和跳过各多少条。",
+
+  "playground.intro": "演练场可以直接对已注册的资源发起调用，或者和多个智能体反复对话。",
+  "playground.single": "先看单次调用。",
+  "playground.resource": "选择一个已注册的资源。",
+  "playground.prompt": "然后输入要发送的内容。",
+  "playground.run": "点运行，任务会流式返回，结果和原始帧都在这里。",
+  "playground.chat": "接下来是聊天模式。",
+  "playground.chat.single": "选择参与者就能开聊，先只选一个智能体试试单智能体对话。",
+  "playground.chat.multi": "再加入一个参与者，就变成多方接力，后者能看到前面已经说过的话。",
+  "playground.chat.rounds": "交谈方式还能选多轮群聊，轮次可以固定、一直进行，或者每轮先问我们。",
+  "playground.trace": "任何一次对话，都能在任务追踪里回看它的完整时间线。",
+
+  "audit.intro": "审计轨迹记录控制面和数据面的每一次调用，最新的排在最前面。",
+  "audit.filters": "可以按时间范围、结果和两个平面过滤，还能按路径或任务号搜索。",
+  "audit.verify": "点校验链，用哈希链证明没有一行记录被改过或者删掉。",
+  "audit.detail": "点开任意一条，可以看到它的请求详情，以及哈希链的上一环和本环。",
+
+  "admin.intro": "管理页按权限展示用户、角色、用户组、资源授权、备份和 API 密钥。",
+  "admin.users": "用户页管理账号，搜索框可以按邮箱或姓名过滤。",
+  "admin.roles": "角色与权限是一个矩阵，勾选之后下一次请求就生效。",
+  "admin.groups": "用户组把成员打包成一个整体，可以整体授予资源访问权。",
+  "admin.grants": "资源授权把只读或者可写权限，授予指定的用户或用户组。",
+  "admin.apikeys": "API 密钥给脚本使用，创建时只显示一次，要立刻复制走。",
+
+  "docs.intro": "最后是文档，控制台把自己讲清楚了。",
+  "docs.sections": "核心概念、A2A 方法、HTTP 接口、认证与权限、执行沙盒和错误码都在这里。",
+  "docs.expand": "展开任意一行接口，就能直接看到请求和响应的样例。",
+  "docs.outro": "以上就是 AgentHub 的完整走查，感谢观看。"
+}

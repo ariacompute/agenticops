@@ -1,0 +1,90 @@
+{
+  "id": "ubuntu-sw-container",
+  "category": "software",
+  "skill": "fault-scoping",
+  "title": "Ubuntu 容器内进程 OOMKilled 与反复重启",
+  "inject": {
+    "command": "bash -c 'echo 0 > /sys/fs/cgroup/memory/memory.limit_in_bytes 2>/dev/null || true; stress-ng --vm 1 --vm-bytes 240M --vm-hang 0 --timeout 60s'",
+    "steady_check": "cgroup memory limit reached or OOMKilled",
+    "cleanup": "pkill -f 'stress-ng --vm' || true",
+    "requires_caps": [
+      "SYS_ADMIN"
+    ],
+    "duration_sec": 60,
+    "target_service": "container"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "fault-scoping",
+    "asset_id": "ubuntu-node-13",
+    "alert_id": "alert-ubuntu-sw-container",
+    "first": "2026-12-25T20:01:00Z",
+    "last": "2026-12-25T20:16:00Z",
+    "title": "Ubuntu 容器内进程 OOMKilled 与反复重启",
+    "metric_ref": "cgroup_mem@2026-12-25T20:01Z",
+    "support_log_id": "log-ubuntu-sw-container-main",
+    "counter_log_id": "log-ubuntu-sw-container-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-sw-container",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-sw-container",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 fault-scoping 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-13；告警：alert-ubuntu-sw-container（2026-12-25T20:01:00Z 至 2026-12-25T20:16:00Z UTC）；现象：Ubuntu 容器内进程 OOMKilled 与反复重启。已入库的取证数据包括指标 cgroup_mem@2026-12-25T20:01Z、日志 log-ubuntu-sw-container-main 与反证日志 log-ubuntu-sw-container-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "OOMKilled",
+      "cgroup",
+      "256"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-sw-container",
+      "cgroup_mem@2026-12-25T20:01Z",
+      "log-ubuntu-sw-container-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-sw-container-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "宿主机内存不足",
+      "已提高内存限额"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-sw-container",
+    "metric_ref": "cgroup_mem@2026-12-25T20:01Z",
+    "support_log_ids": [
+      "log-ubuntu-sw-container-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-sw-container-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-sw-container",
+      "assets/ubuntu-node-13",
+      "metrics/ubuntu-sw-container-fault",
+      "metrics/ubuntu-sw-container-baseline"
+    ]
+  }
+}

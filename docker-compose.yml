@@ -1,0 +1,368 @@
+# AgenticOps unified deployment: agent + agenthub + agentmem
+#
+# Conventions:
+#   - Application images are pulled only from the ariacompute namespace on Docker Hub with
+#     the latest tag; no images are built locally.
+#   - The three env files are kept as-is and injected into their services via env_file.
+#   - Compose ${...} interpolation does not read env_file, and environment takes precedence
+#     over env_file. The upstream default-value blocks are not copied here; only the
+#     overrides that are actually required are kept.
+#   - The three database services have separate names and expose the `postgres` alias on
+#     their own networks, so the DSN hostnames hard-coded in the env files can stay unchanged.
+#     None of them publishes a host port; the application containers are the only clients.
+#   - Ports are literals matching the current env files, except `agent-cloud` direct API
+#     (`${CLOUD_BIND_HOST:-127.0.0.1}:${CLOUD_PORT:-3000}:3000`) and the thinking filter
+#     (`${THINKING_FILTER_HOST:-172.17.0.1}:${THINKING_FILTER_PORT:-8787}:8787`). Compose
+#     interpolation reads only the shell or an untracked `.env`, never env_file. `agent-cloud`
+#     is bound to loopback by default; the filter has no authentication, so it is published
+#     on the host's Docker bridge gateway rather than 0.0.0.0; a sandbox still dials it via
+#     `DSH_THINKING_FILTER_URL` in agent.env. If any other port changes in an env file, update
+#     its `ports:` entry here too.
+#   - pull_policy defaults to always, so every `up` refreshes the latest application images.
+#     An air-gapped host that preloads images sets AGENTICOPS_PULL_POLICY=never in `.env`
+#     (see offline/install.sh); no images are ever built locally.
+
+name: agenticops
+
+services:
+  # ---------------------------------------------------------------- agent ---
+  agent-postgres:
+    image: pgvector/pgvector:pg16
+    env_file:
+      - agent.env
+    volumes:
+      - agent-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      agent-net:
+        aliases:
+          - postgres
+
+  agent-cloud:
+    image: ariacompute/agent-cloud:latest
+    pull_policy: ${AGENTICOPS_PULL_POLICY:-always}
+    depends_on:
+      agent-postgres:
+        condition: service_healthy
+    env_file:
+      - agent.env
+    environment:
+      # This line is commented out in agent.env; the egress sidecar needs it to call
+      # back into the control plane.
+      CONTROL_PLANE_URL: http://agent-cloud:3000
+      # Compose interpolation reads the shell and an untracked .env, never
+      # env_file; this passes the shipped A2A origin with a localhost default.
+      A2A_PUBLIC_URL: ${A2A_PUBLIC_URL:-http://localhost:3000}
+      # Docker CLI config (~/.docker/config.json `proxies`) injects a proxy that
+      # points at the host loopback, which is unreachable inside a container, so
+      # it is overridden here on every container. A host that only reaches the
+      # internet through a local proxy (WSL2 + Clash, a corporate TLS gateway)
+      # sets AGENTICOPS_HTTP_PROXY / AGENTICOPS_HTTPS_PROXY in an untracked `.env`
+      # to a *container-reachable* address — http://host.docker.internal:7897,
+      # not 127.0.0.1 — otherwise outbound calls (remote agent cards, A2A peers,
+      # model gateways) time out and their registry records probe unhealthy.
+      # NO_PROXY keeps in-stack and host.docker.internal traffic direct.
+      HTTP_PROXY: ${AGENTICOPS_HTTP_PROXY:-}
+      HTTPS_PROXY: ${AGENTICOPS_HTTPS_PROXY:-}
+      http_proxy: ${AGENTICOPS_HTTP_PROXY:-}
+      https_proxy: ${AGENTICOPS_HTTPS_PROXY:-}
+      NO_PROXY: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agentmem,postgres}
+      no_proxy: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agentmem,postgres}
+    # agent.env uses host.docker.internal for A2A_PUBLIC_URL, AGENTHUB_BASE_URL
+    # and the dsh MCP bridge; all three need this gateway mapping.
+    extra_hosts:
+      - "${A2A_EXTRA_HOSTS:-host.docker.internal:host-gateway}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.ariacompute/skills:/app/.aria/skills
+      - agent-credentials:/app/.aria/credentials
+      # Offline dsh plugin bundles and the golden profiles/sdk seed prepared by
+      # offline/build-bundle.sh (ADR-0030). Both are read-only: install.sh seeds
+      # them once on the host, and agent-cloud loads the seed at boot.
+      - ./dsh-plugins:/opt/dsh-plugins:ro
+      - ./dsh-plugin-seed:/app/.aria/dsh/plugin-seed:ro
+    # Direct access to the cloud API. Bound to loopback by default so copying the
+    # template does not expose the read/write API to the LAN; set CLOUD_BIND_HOST
+    # in an untracked .env or the shell only when another host needs direct access.
+    ports:
+      - "${CLOUD_BIND_HOST:-127.0.0.1}:${CLOUD_PORT:-3000}:3000"
+      # The filter has no authentication: publish it only on the host's Docker bridge
+      # gateway (default 172.17.0.1), never on 0.0.0.0. A sandbox dials it through the
+      # host via `DSH_THINKING_FILTER_URL` in agent.env, so keep the host port in sync.
+      # Both values are Compose interpolation keys from the shell or untracked `.env`,
+      # never `env_file`.
+      - "${THINKING_FILTER_HOST:-172.17.0.1}:${THINKING_FILTER_PORT:-8787}:8787"
+    # env_file values are not used for Compose interpolation; the default matches
+    # DOCKER_GID=998 in agent.env. If the host docker.sock belongs to another group,
+    # override it with the shell variable DOCKER_GID.
+    group_add:
+      - "${DOCKER_GID:-998}"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/healthz || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - agent-net
+      # Dedicated control-plane network to agenthub (its reclaim scheduler calls
+      # the admin endpoint). Do not put agenthub on agent-net: both agent-net
+      # and agenthub-data expose a `postgres` alias, which would make agenthub's
+      # own DATABASE_URL ambiguous.
+      - agent-api
+
+  # TLS terminator in front of agent-cloud's plain-HTTP admin plane. Latest
+  # agenthub refuses http:// for non-loopback AGENTHUB_DSH_RECLAIM_TARGETS so
+  # the shared admin bearer never crosses the network in cleartext; the internal
+  # CA and nginx config are generated by offline/configure.sh into secrets/.
+  agent-cloud-tls:
+    image: nginx:alpine
+    depends_on:
+      agent-cloud:
+        condition: service_healthy
+    environment:
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+    volumes:
+      - ./secrets/agent-cloud-tls/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./secrets/agent-cloud-tls/server.crt:/etc/nginx/server.crt:ro
+      - ./secrets/agent-cloud-tls/server.key:/etc/nginx/server.key:ro
+    restart: unless-stopped
+    networks:
+      - agent-api
+
+  # ------------------------------------------------------------- agenthub ---
+  agenthub-postgres:
+    image: postgres:16-alpine
+    # Uses the same database/user/password/port as agenthub.env's DATABASE_URL.
+    # If that DSN is changed, update this service as well.
+    environment:
+      POSTGRES_DB: agenthub
+      POSTGRES_USER: agenthub
+      POSTGRES_PASSWORD: agenthub
+    command: ["postgres", "-p", "5434"]
+    # No `ports:` on purpose (same as `agent-postgres`): only `agenthub` talks to
+    # this database, through the `postgres` alias on `agenthub-data`.
+    volumes:
+      - agenthub-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agenthub -d agenthub -p 5434"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+      - NET_ADMIN
+      - SYS_ADMIN
+      - SYS_MODULE
+      - SYS_PTRACE
+      - SYS_TIME
+    pids_limit: 512
+    mem_limit: 2g
+    restart: unless-stopped
+    networks:
+      agenthub-data:
+        aliases:
+          - postgres
+
+  # One-shot ownership fix for the files volume; reuses the same latest image
+  # instead of pulling an extra alpine image.
+  agenthub-files-init:
+    image: ariacompute/agenthub:latest
+    pull_policy: ${AGENTICOPS_PULL_POLICY:-always}
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /data && chown 10001:10001 /data"]
+    volumes:
+      - agenthub-files:/data
+    restart: "no"
+    networks:
+      - agenthub-data
+
+  agenthub:
+    image: ariacompute/agenthub:latest
+    pull_policy: ${AGENTICOPS_PULL_POLICY:-always}
+    depends_on:
+      agenthub-postgres:
+        condition: service_healthy
+      agenthub-files-init:
+        condition: service_completed_successfully
+      agent-cloud-tls:
+        condition: service_started
+    env_file:
+      - agenthub.env
+    environment:
+      # agenthub.env has no PATH; the sandbox docker provider needs the CLI from
+      # the mounted files volume to come first.
+      PATH: /var/lib/agenthub/files/docker-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # Go's crypto/x509 reads SSL_CERT_FILE instead of the image's system CA
+      # bundle; the generated bundle keeps the public roots plus our internal
+      # CA so agenthub can verify https://agent-cloud-tls:8443.
+      SSL_CERT_FILE: /run/secrets/agent-cloud-ca-bundle.crt
+      # Compose interpolation values (never env_file): empty base URL and an
+      # insecure cookie are the shipped defaults for a plain-HTTP local stack.
+      AGENTHUB_PUBLIC_BASE_URL: ${AGENTHUB_PUBLIC_BASE_URL:-}
+      AGENTHUB_COOKIE_SECURE: ${AGENTHUB_COOKIE_SECURE:-false}
+      # Docker CLI config (~/.docker/config.json `proxies`) injects a proxy that
+      # points at the host loopback, which is unreachable inside a container, so
+      # it is overridden here on every container. A host that only reaches the
+      # internet through a local proxy (WSL2 + Clash, a corporate TLS gateway)
+      # sets AGENTICOPS_HTTP_PROXY / AGENTICOPS_HTTPS_PROXY in an untracked `.env`
+      # to a *container-reachable* address — http://host.docker.internal:7897,
+      # not 127.0.0.1 — otherwise outbound calls (remote agent cards, A2A peers,
+      # model gateways) time out and their registry records probe unhealthy.
+      # NO_PROXY keeps in-stack and host.docker.internal traffic direct.
+      HTTP_PROXY: ${AGENTICOPS_HTTP_PROXY:-}
+      HTTPS_PROXY: ${AGENTICOPS_HTTPS_PROXY:-}
+      http_proxy: ${AGENTICOPS_HTTP_PROXY:-}
+      https_proxy: ${AGENTICOPS_HTTPS_PROXY:-}
+      NO_PROXY: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres}
+      no_proxy: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres}
+    ports:
+      - "3500:3500"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - agenthub-backups:/var/lib/agenthub/backups
+      - agenthub-files:/var/lib/agenthub/files
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Bearer token for agent-cloud's admin reclaim endpoint. Generated from
+      # AGENT_CLOUD_API_KEY in agent.env by offline/configure.sh (or manually);
+      # mounted read-only and readable by the agenthub image's UID 10001.
+      - type: bind
+        source: ./secrets/agent-cloud-admin-key
+        target: /run/secrets/agent-cloud-admin-key
+        read_only: true
+        bind:
+          create_host_path: false
+      # Public roots + internal CA for the TLS-protected agent-cloud admin plane.
+      - type: bind
+        source: ./secrets/agent-cloud-tls/ca-bundle.crt
+        target: /run/secrets/agent-cloud-ca-bundle.crt
+        read_only: true
+        bind:
+          create_host_path: false
+    # Same as the upstream agenthub compose; env_file is not interpolated here,
+    # so override via the shell variable when needed.
+    group_add:
+      - "${DOCKER_GID:-998}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3500/healthz >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 5
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 256
+    mem_limit: 1g
+    restart: unless-stopped
+    networks:
+      - agenthub-edge
+      - agenthub-data
+      # `agent-cloud` resolves here for AGENTHUB_DSH_RECLAIM_TARGETS.
+      - agent-api
+
+  # ------------------------------------------------------------- agentmem ---
+  agentmem-postgres:
+    image: pgvector/pgvector:pg16
+    env_file:
+      - agentmem.env
+    # No `ports:` on purpose: only `agentmem` talks to this database, through
+    # the `postgres` alias on `agentmem-net`. Publishing it to the host would add
+    # exposure without a consumer.
+    volumes:
+      - agentmem-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      agentmem-net:
+        aliases:
+          - postgres
+
+  agentmem:
+    image: ariacompute/agentmem-server:latest
+    pull_policy: ${AGENTICOPS_PULL_POLICY:-always}
+    depends_on:
+      agentmem-postgres:
+        condition: service_healthy
+    env_file:
+      - agentmem.env
+    environment:
+      # The container must listen on 0.0.0.0, otherwise the published host port
+      # cannot reach it.
+      AGENTMEM_ADDR: 0.0.0.0:8080
+      AGENTMEM_GIT_ROOT: /app/data/bundle
+      # Compose interpolation value (never env_file): empty allows no cross-origin.
+      AGENTMEM_ALLOWED_ORIGINS: ${AGENTMEM_ALLOWED_ORIGINS:-}
+      # Docker CLI config (~/.docker/config.json `proxies`) injects a proxy that
+      # points at the host loopback, which is unreachable inside a container, so
+      # it is overridden here on every container. A host that only reaches the
+      # internet through a local proxy (WSL2 + Clash, a corporate TLS gateway)
+      # sets AGENTICOPS_HTTP_PROXY / AGENTICOPS_HTTPS_PROXY in an untracked `.env`
+      # to a *container-reachable* address — http://host.docker.internal:7897,
+      # not 127.0.0.1 — otherwise outbound calls (remote agent cards, A2A peers,
+      # model gateways) time out and their registry records probe unhealthy.
+      # NO_PROXY keeps in-stack and host.docker.internal traffic direct.
+      HTTP_PROXY: ${AGENTICOPS_HTTP_PROXY:-}
+      HTTPS_PROXY: ${AGENTICOPS_HTTPS_PROXY:-}
+      http_proxy: ${AGENTICOPS_HTTP_PROXY:-}
+      https_proxy: ${AGENTICOPS_HTTPS_PROXY:-}
+      NO_PROXY: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agentmem,postgres}
+      no_proxy: ${AGENTICOPS_NO_PROXY:-host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agentmem,postgres}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - agentmem-data:/app/data
+    command: ["serve"]
+    healthcheck:
+      # BusyBox wget ignores no_proxy, and the Docker CLI config injects an
+      # HTTP_PROXY pointing at the host loopback, which is unreachable in the
+      # container; drop the proxy variables for this probe only.
+      test: ["CMD-SHELL", "env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - agentmem-net
+      # agenthub resolves `agentmem` on this network to reach /mcp.
+      - agenthub-edge
+
+volumes:
+  agent-pgdata:
+  agent-credentials:
+  agenthub-pgdata:
+  agenthub-backups:
+  agenthub-files:
+  agentmem-pgdata:
+  agentmem-data:
+
+networks:
+  agent-net: {}
+  # Shared only by agent-cloud and agenthub for admin API calls.
+  agent-api: {}
+  agenthub-edge: {}
+  agenthub-data:
+    internal: true
+  agentmem-net: {}

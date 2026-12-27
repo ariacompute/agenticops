@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-sw-web",
+  "category": "software",
+  "skill": "report-draft",
+  "title": "Ubuntu Nginx 502：上游应用连接超时",
+  "inject": {
+    "command": "python3 -c 'import socket,time; s=socket.socket(); s.bind((\"127.0.0.1\",8080)); s.listen(5); time.sleep(120)'",
+    "steady_check": "port 8080 accept but no response",
+    "cleanup": "pkill -f '8080' || true",
+    "requires_caps": [],
+    "duration_sec": 120,
+    "target_service": "nginx"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "report-draft",
+    "asset_id": "ubuntu-node-12",
+    "alert_id": "alert-ubuntu-sw-web",
+    "first": "2026-12-25T19:03:00Z",
+    "last": "2026-12-25T19:18:00Z",
+    "title": "Ubuntu Nginx 502：上游应用连接超时",
+    "metric_ref": "http_502@2026-12-25T19:03Z",
+    "support_log_id": "log-ubuntu-sw-web-main",
+    "counter_log_id": "log-ubuntu-sw-web-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-sw-web",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-sw-web",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 report-draft 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-12；告警：alert-ubuntu-sw-web（2026-12-25T19:03:00Z 至 2026-12-25T19:18:00Z UTC）；现象：Ubuntu Nginx 502：上游应用连接超时。已入库的取证数据包括指标 http_502@2026-12-25T19:03Z、日志 log-ubuntu-sw-web-main 与反证日志 log-ubuntu-sw-web-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "502",
+      "nginx",
+      "upstream"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-sw-web",
+      "http_502@2026-12-25T19:03Z",
+      "log-ubuntu-sw-web-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-sw-web-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已调整超时",
+      "已重启 nginx"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-sw-web",
+    "metric_ref": "http_502@2026-12-25T19:03Z",
+    "support_log_ids": [
+      "log-ubuntu-sw-web-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-sw-web-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-sw-web",
+      "assets/ubuntu-node-12",
+      "metrics/ubuntu-sw-web-fault",
+      "metrics/ubuntu-sw-web-baseline"
+    ]
+  }
+}

@@ -1,0 +1,18 @@
+# Host-specific Compose interpolation values (proxy addresses, DOCKER_GID).
+.env
+
+# Generated bearer token for the in-stack dsh reclaim scheduler.
+secrets/
+
+# Generated baseline dsh profile seed (see README Deploy step 3).
+dsh-plugin-seed/
+
+# Demo recorder: generated environment, dependencies and recordings.
+demo/.demo-env
+demo/node_modules/
+demo/out/
+
+# Ubuntu RCA harness: Python bytecode and runtime reports/state.
+__pycache__/
+*.pyc
+ubuntu-rca/runs/

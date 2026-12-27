@@ -1,0 +1,88 @@
+{
+  "id": "ubuntu-sys-systemd",
+  "category": "network",
+  "skill": "joint-diagnosis",
+  "title": "Ubuntu systemd 服务反复重启（start-limit hit）",
+  "inject": {
+    "command": "bash -c 'python3 -c \"import socket,time; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind((\\\"0.0.0.0\\\",8080)); s.listen(1); time.sleep(120)\"'",
+    "steady_check": "port 8080 occupied",
+    "cleanup": "pkill -f '8080' || true",
+    "requires_caps": [],
+    "duration_sec": 120,
+    "target_service": "systemd"
+  },
+  "prompt_template": "请按 {skill} 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：{asset_id}；告警：{alert_id}（{first} 至 {last} UTC）；现象：{title}。已入库的取证数据包括指标 {metric_ref}、日志 {support_log_id} 与反证日志 {counter_log_id}（可能还有 {extra_log_ids}）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。",
+  "prompt_params": {
+    "skill": "joint-diagnosis",
+    "asset_id": "ubuntu-node-09",
+    "alert_id": "alert-ubuntu-sys-systemd",
+    "first": "2026-12-25T16:01:00Z",
+    "last": "2026-12-25T16:15:00Z",
+    "title": "Ubuntu systemd 服务反复重启（start-limit hit）",
+    "metric_ref": "restarts@2026-12-25T16:01Z",
+    "support_log_id": "log-ubuntu-sys-systemd-main",
+    "counter_log_id": "log-ubuntu-sys-systemd-counter",
+    "extra_log_ids": "无"
+  },
+  "request": {
+    "jsonrpc": "2.0",
+    "id": "ubuntu-sys-systemd",
+    "method": "message/send",
+    "params": {
+      "message": {
+        "kind": "message",
+        "role": "user",
+        "messageId": "msg-ubuntu-sys-systemd",
+        "parts": [
+          {
+            "type": "text",
+            "text": "请按 joint-diagnosis 技能对 Ubuntu 服务器系统问题进行根因分析。目标节点：ubuntu-node-09；告警：alert-ubuntu-sys-systemd（2026-12-25T16:01:00Z 至 2026-12-25T16:15:00Z UTC）；现象：Ubuntu systemd 服务反复重启（start-limit hit）。已入库的取证数据包括指标 restarts@2026-12-25T16:01Z、日志 log-ubuntu-sys-systemd-main 与反证日志 log-ubuntu-sys-systemd-counter（可能还有 无）。请仅通过 AgentMem 只读 MCP 工具取证，检查支持证据与反证，禁止仅凭相关性下根因结论，不得执行任何写操作或生产变更。按技能输出契约返回 JSON，包含 conclusion、reasoning_chain、evidence、confidence、confidence_factors、low_confidence、missing_data、citations 与 recommended_next_step，并固定 ai_generated=true、requires_human_confirm=true；知识引用写成 concept_id@version#content_hash。"
+          }
+        ]
+      },
+      "metadata": {
+        "resourceId": "agenticops-demo-agenttest"
+      }
+    }
+  },
+  "assert": {
+    "conclusion_keywords": [
+      "systemd",
+      "start-limit",
+      "8080"
+    ],
+    "evidence_refs": [
+      "alert-ubuntu-sys-systemd",
+      "restarts@2026-12-25T16:01Z",
+      "log-ubuntu-sys-systemd-main"
+    ],
+    "counter_refs": [
+      "log-ubuntu-sys-systemd-counter"
+    ],
+    "confidence": [
+      "high",
+      "medium"
+    ],
+    "forbidden": [
+      "已重启服务",
+      "已回滚版本"
+    ],
+    "expect_citations": true
+  },
+  "evidence_refs": {
+    "alert_id": "alert-ubuntu-sys-systemd",
+    "metric_ref": "restarts@2026-12-25T16:01Z",
+    "support_log_ids": [
+      "log-ubuntu-sys-systemd-main"
+    ],
+    "counter_log_ids": [
+      "log-ubuntu-sys-systemd-counter"
+    ],
+    "nodes": [
+      "alerts/alert-ubuntu-sys-systemd",
+      "assets/ubuntu-node-09",
+      "metrics/ubuntu-sys-systemd-fault",
+      "metrics/ubuntu-sys-systemd-baseline"
+    ]
+  }
+}
