@@ -42,7 +42,7 @@ go through the container instead, e.g.
 > This stack does **not** include nginx. `agent-cloud`'s direct API port is bound to
 > `127.0.0.1:3000` by default and `agentmem` to `127.0.0.1:8080`, so a reverse proxy on the same host
 > can reach them; a reverse proxy on another host requires setting `CLOUD_BIND_HOST=0.0.0.0` (or its
-> address) in `agenticops/.env` or on the command line. `agenthub` publishes `3500`. Terminate TLS in
+> address) in `.env` or on the command line. `agenthub` publishes `3500`. Terminate TLS in
 > your own reverse proxy when deploying beyond localhost.
 
 ## Configuration
@@ -80,13 +80,13 @@ Important Compose details:
   relay on WSL first — the archived `host/agenthub-egress-relay.py` and its systemd user unit
   `host/agenthub-egress-relay.service` forward `0.0.0.0:17897` to `127.0.0.1:7897` (install steps
   below) — then set these values in the untracked
-  `agenticops/.env`:
+  `.env`:
   `AGENTICOPS_HTTP_PROXY=http://host.docker.internal:17897` and
   `AGENTICOPS_HTTPS_PROXY=http://host.docker.internal:17897`. Only when Clash has allow-lan enabled
   and containers can actually dial the host's `7897` directly should you use
   `http://host.docker.internal:7897`.
 - Eight values are deliberately Compose interpolation values rather than env-file values, because
-  `${...}` reads the shell and an untracked `agenticops/.env`, never `env_file`: `CLOUD_BIND_HOST`
+  `${...}` reads the shell and an untracked `.env`, never `env_file`: `CLOUD_BIND_HOST`
   (`agent-cloud`, default `127.0.0.1`, loopback), `CLOUD_PORT` (`agent-cloud`, default `3000`),
   `A2A_PUBLIC_URL` (`agent-cloud`, default `http://localhost:3000`),
   `AGENTHUB_PUBLIC_BASE_URL` (default empty), `AGENTHUB_COOKIE_SECURE` (default `false`),
@@ -96,7 +96,7 @@ Important Compose details:
   through the host). `A2A_EXTRA_HOSTS` (default `host.docker.internal:host-gateway`) sets the
   `agent-cloud` `extra_hosts` entry. The literals in the env files (including `CLOUD_BIND_HOST` /
   `CLOUD_PORT` in `agent.env`) are shadowed while running under Compose; pass the values on the
-  command line or in `agenticops/.env`. Do not copy any other `${KEY:-default}` blocks from the
+  command line or in `.env`. Do not copy any other `${KEY:-default}` blocks from the
   upstream compose files — they would silently replace `prod` and other env-file values.
 - `group_add` defaults to `998`, matching `DOCKER_GID` in `agent.env`. It is a Compose interpolation
   value, not an env-file value. If the host Docker socket has another group, pass it on the command
@@ -116,7 +116,7 @@ Important Compose details:
 
 ### `.env` configuration
 
-`agenticops/.env` is an optional host-level Compose interpolation file. It is untracked and is not an
+`.env` is an optional host-level Compose interpolation file. It is untracked and is not an
 `env_file`: its keys are not injected into containers wholesale; only keys that `docker-compose.yml`
 explicitly references as `${...}` take effect. Common settings:
 
@@ -139,7 +139,6 @@ After changing `.env`, recreate the affected containers for the values to take e
 is read when a container is created):
 
 ```bash
-cd agenticops
 docker compose up -d --force-recreate agenthub agent-cloud agentmem
 ```
 
@@ -194,7 +193,7 @@ set `DSH_THINKING_FILTER_STREAM_RETRIES=3` to buffer and retry upstream streams 
 ## Before you start
 
 1. Install Docker Engine with Compose v2 (`docker compose version`). On WSL2 with a Docker Hub
-   proxy, see the proxy notes in the parent [docker README](../README.md).
+   proxy, see the proxy notes in the [docker README](https://github.com/ariacompute/docker).
 2. Make sure host port `3000` (bound to `127.0.0.1:3000` by default; see `CLOUD_BIND_HOST` /
    `CLOUD_PORT`), the thinking filter on `172.17.0.1:8787` (or `THINKING_FILTER_HOST` /
    `THINKING_FILTER_PORT`), `3500` and `127.0.0.1:8080` are free. On Ubuntu, check them with `ss`:
@@ -250,7 +249,7 @@ set `DSH_THINKING_FILTER_STREAM_RETRIES=3` to buffer and retry upstream streams 
    when every browser entry is HTTPS, and set it `false` while a browser must still sign in on
    `http://<host>:3500`, because a `Secure` cookie is dropped over plain HTTP. This repository ships
    `false`, and Compose supplies `${AGENTHUB_COOKIE_SECURE:-false}`; set
-   `AGENTHUB_COOKIE_SECURE=true` on the command line or in `agenticops/.env` when every entry is HTTPS.
+   `AGENTHUB_COOKIE_SECURE=true` on the command line or in `.env` when every entry is HTTPS.
 
 5. `agent-cloud` starts sandbox containers at runtime. Compose does not pull that image for you:
 
@@ -330,14 +329,7 @@ DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) docker compose up -d --force-rec
 `AGENTHUB_PUBLIC_BASE_URL`. Keep it `false` while the instance must also be reachable from a browser
 on `http://<host>:3500` (browsers drop a `Secure` cookie over plain HTTP, so login loops), and set it
 `true` when every browser entry is HTTPS. This repository ships `false`; Compose reads it from the
-shell or `agenticops/.env`, not from `agenthub.env`.
-
-Running from the parent `docker/` directory instead:
-
-```bash
-docker compose -f agenticops/docker-compose.yml --project-directory agenticops config
-docker compose -f agenticops/docker-compose.yml --project-directory agenticops up -d --force-recreate
-```
+shell or `.env`, not from `agenthub.env`.
 
 ## Offline / air-gapped installation
 
@@ -647,7 +639,7 @@ QUIC/UDP tends to flap on WSL2 networking.
 
 5. Point the stack at the public domains and recreate it so session cookies, the `A2A` card and CORS
    use HTTPS domains. These four values are Compose interpolation values, so pass them on the command
-   line (or in an untracked `agenticops/.env`); the literals in the env files are shadowed under
+   line (or in an untracked `.env`); the literals in the env files are shadowed under
    Compose. TLS ends at Cloudflare, so a browser on the hostname is already on HTTPS:
    `AGENTHUB_COOKIE_SECURE=true` is right when the tunnel is the only way in, and `false` only while
    the host-local `http://<host>:3500` must stay usable from a browser:
@@ -822,7 +814,7 @@ usable over plain HTTP, so signing in through this port works as-is (the note be
 
 3. If a reverse proxy on the accessing machine publishes the forwarded port, point the stack at the
    origin the proxy serves. These four values are Compose interpolation values, so pass them on the
-   command line (or in an untracked `agenticops/.env`); the env-file literals are shadowed. Replace the
+   command line (or in an untracked `.env`); the env-file literals are shadowed. Replace the
    hostnames with the ones the proxy actually serves:
 
 ```bash
@@ -924,7 +916,7 @@ or node attributes run `sudo systemctl restart aria-tailscale` (propagation can 
 
 3. Point the stack at the public domains and recreate it so session cookies, the `A2A` card and CORS
    use HTTPS domains. These four values are Compose interpolation values, so pass them on the command
-   line (or in an untracked `agenticops/.env`). Funnel terminates TLS, so
+   line (or in an untracked `.env`). Funnel terminates TLS, so
    `AGENTHUB_COOKIE_SECURE=true` is right when the Funnel hostnames are the only browser entry; use
    `false` only if the host-local plain-HTTP port must keep working:
 

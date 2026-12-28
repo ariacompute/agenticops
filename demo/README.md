@@ -2,7 +2,7 @@
 
 用「像真人一样」的操作方式访问 AgentHub 控制台，自动录屏，并配上中文字幕与中文配音解说。
 
-被演示的是 `docker/agenticops` 这套 compose 部署出来的实例（默认
+被演示的是 `agenticops` 仓库这套 compose 部署出来的实例（默认
 `https://agenthubtest.ariacompute.com`）。演示脚本按侧边栏按钮的顺序走完全部入口：
 注册中心 → 任务追踪 → 拓扑视图 → 命名空间 → 上游注册中心 → 演练场 → 审计轨迹 → 管理 → 文档。
 

@@ -36,7 +36,7 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 
 > 本套部署**不包含 nginx**。`agent-cloud` 直连 API 默认只绑定 `127.0.0.1:3000`，`agentmem` 只绑定
 > `127.0.0.1:8080`，因此同机反向代理可以直接访问；若反向代理在另一台主机上，需要在
-> `agenticops/.env` 或命令行设置 `CLOUD_BIND_HOST=0.0.0.0`（或其地址）。`agenthub` 发布 `3500`。
+> `.env` 或命令行设置 `CLOUD_BIND_HOST=0.0.0.0`（或其地址）。`agenthub` 发布 `3500`。
 > 部署到 localhost 之外时，请在自己的反向代理上终止 TLS。
 
 ## 配置来源
@@ -68,12 +68,12 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
   容器既不能访问 `127.0.0.1`（那是容器自己），也通常访问不到 Windows 宿主地址；此时先在 WSL 上
   启动一个容器可达的转发；归档在 `host/agenthub-egress-relay.py` 的脚本及其 systemd 用户单元
   `host/agenthub-egress-relay.service` 会把 `0.0.0.0:17897` 转发到 `127.0.0.1:7897`（安装步骤见下文），
-  再在未跟踪的 `agenticops/.env` 中填写：
+  再在未跟踪的 `.env` 中填写：
   `AGENTICOPS_HTTP_PROXY=http://host.docker.internal:17897` 与
   `AGENTICOPS_HTTPS_PROXY=http://host.docker.internal:17897`。只有 Clash 已开启 allow-lan 且容器
   确实能直连宿主 `7897` 时，才可直接填 `http://host.docker.internal:7897`。
 - 另有八个值刻意走 Compose 插值而不是 env 文件值，因为 `${...}` 读取的是 shell 或未跟踪的
-  `agenticops/.env`，从不读 `env_file`：`CLOUD_BIND_HOST`（`agent-cloud`，默认 `127.0.0.1`，仅回环）、
+  `.env`，从不读 `env_file`：`CLOUD_BIND_HOST`（`agent-cloud`，默认 `127.0.0.1`，仅回环）、
   `CLOUD_PORT`（`agent-cloud`，默认 `3000`）、`A2A_PUBLIC_URL`（`agent-cloud`，默认
   `http://localhost:3000`）、`AGENTHUB_PUBLIC_BASE_URL`（默认空）、`AGENTHUB_COOKIE_SECURE`
   （默认 `false`）、`AGENTMEM_ALLOWED_ORIGINS`（默认空）、`THINKING_FILTER_HOST`
@@ -82,7 +82,7 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
   因为沙箱是经宿主访问过滤器的）。`A2A_EXTRA_HOSTS`（默认
   `host.docker.internal:host-gateway`）决定 `agent-cloud` 的 `extra_hosts`。在 Compose 下这些键的
   env 文件字面值（包括 `agent.env` 中的 `CLOUD_BIND_HOST` / `CLOUD_PORT`）会被覆盖，请在命令行或
-  `agenticops/.env` 中传值。除此之外不要照搬上游 compose 的 `${KEY:-default}` 默认值块，否则会悄悄把
+  `.env` 中传值。除此之外不要照搬上游 compose 的 `${KEY:-default}` 默认值块，否则会悄悄把
   `prod` 等 env 文件值覆盖掉。
 - `group_add` 默认 `998`，与 `DOCKER_GID`（`agent.env` 中）一致。它是 Compose 插值变量，不是
   env 文件变量。若宿主 Docker socket 属组不同，请在命令行覆盖（见下文）。
@@ -99,7 +99,7 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 
 ### `.env` 配置
 
-`agenticops/.env` 是可选的宿主机级 Compose 插值文件，未被 git 跟踪，也不是 `env_file`：其中的键不会
+`.env` 是可选的宿主机级 Compose 插值文件，未被 git 跟踪，也不是 `env_file`：其中的键不会
 整体注入容器，只有 `docker-compose.yml` 显式引用 `${...}` 的键才会生效。常用配置：
 
 | 键 | 默认 | 说明 |
@@ -120,7 +120,6 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 修改 `.env` 后需要重建对应容器才会生效（`environment:` 在容器创建时读取）：
 
 ```bash
-cd agenticops
 docker compose up -d --force-recreate agenthub agent-cloud agentmem
 ```
 
@@ -171,7 +170,7 @@ dsh 的默认 `deepseek-official` adapter 每次请求都发送 `max_tokens: 256
 ## 启动前准备
 
 1. 安装 Docker Engine 与 Compose v2（`docker compose version`）。WSL2 下若需要 Docker Hub 代理，
-   参见上级 [docker README](../README_cn.md)。
+   参见 [docker 仓库 README](https://github.com/ariacompute/docker)。
 2. 确认宿主端口 `3000`（默认绑定 `127.0.0.1:3000`，见 `CLOUD_BIND_HOST` / `CLOUD_PORT`）、
    thinking filter 的 `172.17.0.1:8787`（或 `THINKING_FILTER_HOST` / `THINKING_FILTER_PORT`）、
    `3500`、`127.0.0.1:8080` 未被占用。Ubuntu 可用 `ss` 检查：
@@ -223,7 +222,7 @@ dsh 的默认 `deepseek-official` adapter 每次请求都发送 `max_tokens: 256
    `agenthub.env` 的 `AGENTHUB_COOKIE_SECURE` 不是占位值而是一个选择：所有浏览器入口都是 HTTPS
    域名时保持 `true`；还要在浏览器里登录 `http://<host>:3500` 时设 `false`，因为明文 HTTP 上
    `Secure` Cookie 会被丢弃。本仓库为 `false`，Compose 读取的是 `${AGENTHUB_COOKIE_SECURE:-false}`；
-   所有入口都是 HTTPS 时，请在命令行或 `agenticops/.env` 中传 `AGENTHUB_COOKIE_SECURE=true`。
+   所有入口都是 HTTPS 时，请在命令行或 `.env` 中传 `AGENTHUB_COOKIE_SECURE=true`。
 
 5. `agent-cloud` 运行时会创建沙箱容器，Compose 不会替你拉这个镜像：
 
@@ -299,14 +298,7 @@ DOCKER_GID=$(stat -c '%g' /var/run/docker.sock) docker compose up -d --force-rec
 `AGENTHUB_COOKIE_SECURE` 决定会话 Cookie 是否带 `Secure`，它与 `AGENTHUB_PUBLIC_BASE_URL` 是两件事：
 只要还需要从浏览器访问 `http://<host>:3500` 就保持 `false`（浏览器会丢弃明文 HTTP 上的 `Secure`
 Cookie，登录会循环跳转），所有浏览器入口都是 HTTPS 时才设 `true`。本仓库为 `false`；Compose 从
-shell 或 `agenticops/.env` 读取该值，不读 `agenthub.env`。
-
-若从上级 `docker/` 目录执行：
-
-```bash
-docker compose -f agenticops/docker-compose.yml --project-directory agenticops config
-docker compose -f agenticops/docker-compose.yml --project-directory agenticops up -d --force-recreate
-```
+shell 或 `.env` 读取该值，不读 `agenthub.env`。
 
 ## 内网离线安装
 
@@ -600,7 +592,7 @@ sudo journalctl -u cloudflared -f
 传输协议：默认的 QUIC/UDP 在 WSL2 网络下容易反复掉线。
 
 5. 让容器栈使用对外域名并重建，使会话 Cookie、`A2A` 卡片与 CORS 使用 HTTPS 域名。这四个值由
-   Compose 插值提供，请在命令行（或未跟踪的 `agenticops/.env`）中传，env 文件里的字面值在 Compose
+   Compose 插值提供，请在命令行（或未跟踪的 `.env`）中传，env 文件里的字面值在 Compose
    下会被覆盖。TLS 在 Cloudflare 边缘终止，浏览器访问该域名时已经是 HTTPS：只从隧道入口访问就用
    `AGENTHUB_COOKIE_SECURE=true`；只有当还要保留浏览器对宿主 `http://<host>:3500` 的访问时才用
    `false`：
@@ -766,7 +758,7 @@ HTTP 上照常可用，因此通过这个端口登录无需额外设置（见下
 `127.0.0.1`，因此不会暴露给本地网络。
 
 3. 若访问端机器的反向代理对外提供转发端口，把容器栈指向该代理实际服务的源。这四个值由 Compose 插值
-   提供，请在命令行（或未跟踪的 `agenticops/.env`）中传，env 文件字面值会被覆盖。请把下面的域名换成
+   提供，请在命令行（或未跟踪的 `.env`）中传，env 文件字面值会被覆盖。请把下面的域名换成
    代理实际服务的域名：
 
 ```bash
@@ -863,7 +855,7 @@ sudo journalctl -u aria-tailscale -f
 `sudo systemctl restart aria-tailscale`（属性同步可能需要几秒）。
 
 3. 让容器栈使用对外域名并重建，使会话 Cookie、`A2A` 卡片与 CORS 使用 HTTPS 域名。这四个值由
-   Compose 插值提供，请在命令行（或未跟踪的 `agenticops/.env`）中传。Funnel 提供 TLS，浏览器经
+   Compose 插值提供，请在命令行（或未跟踪的 `.env`）中传。Funnel 提供 TLS，浏览器经
    Funnel 域名访问时就是 HTTPS：只走 Funnel 时用 `AGENTHUB_COOKIE_SECURE=true`；只有当宿主本机
    明文端口也要能登录时才用 `false`：
 
