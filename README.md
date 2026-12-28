@@ -23,6 +23,7 @@ The Compose project name is `agenticops`, so containers are named `agenticops-<s
 | `agenthub-postgres` | `postgres:16-alpine` | none (internal only) | Alias `postgres` on `agenthub-data`; listens on `5434` |
 | `agentmem-postgres` | `pgvector/pgvector:pg16` | none (internal only) | Alias `postgres` on `agentmem-net` |
 | `agenthub-files-init` | `ariacompute/agenthub:latest` | none | One-shot volume ownership fix (UID/GID `10001`); exits after `up` |
+| `demo-web` | `nginx:alpine` | `127.0.0.1:8081` (defaults of `DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT`) | Vue demo console (`web/dist`), same-origin proxies to the public agenthub/agentmem APIs; published as `https://agenticops.ariacompute.com` |
 
 The four services backed by `ariacompute/agent-cloud:latest`, `ariacompute/agenthub:latest` and
 `ariacompute/agentmem-server:latest` set `pull_policy: ${AGENTICOPS_PULL_POLICY:-always}`, so every
@@ -39,11 +40,13 @@ go through the container instead, e.g.
 `agent-pgdata`, `agent-credentials`, `agenthub-pgdata`, `agenthub-backups`, `agenthub-files`,
 `agentmem-pgdata`, `agentmem-data`.
 
-> This stack does **not** include nginx. `agent-cloud`'s direct API port is bound to
-> `127.0.0.1:3000` by default and `agentmem` to `127.0.0.1:8080`, so a reverse proxy on the same host
-> can reach them; a reverse proxy on another host requires setting `CLOUD_BIND_HOST=0.0.0.0` (or its
-> address) in `.env` or on the command line. `agenthub` publishes `3500`. Terminate TLS in
-> your own reverse proxy when deploying beyond localhost.
+> This stack does **not** include a TLS reverse proxy for the three core services.
+> `agent-cloud`'s direct API port is bound to `127.0.0.1:3000` by default and `agentmem` to
+> `127.0.0.1:8080`, so a reverse proxy on the same host can reach them; a reverse proxy on another
+> host requires setting `CLOUD_BIND_HOST=0.0.0.0` (or its address) in `.env` or on the command line.
+> `agenthub` publishes `3500`. The only nginx container is `demo-web`, which serves the Vue demo
+> and reverse-proxies `/agenthub/*` and `/agentmem/*` to the public HTTPS API domains. Terminate
+> TLS in your own reverse proxy or Cloudflare Tunnel when deploying beyond localhost.
 
 ## Configuration
 
@@ -53,7 +56,9 @@ go through the container instead, e.g.
 | `agenthub.env` | `agenthub` | Bootstrap admin, session, features, `DATABASE_URL`, dsh reclaim scheduler, etc. |
 | `agentmem.env` | `agentmem-postgres`, `agentmem` | `POSTGRES_*`, `AGENTMEM_PG_DSN`, auth tokens, etc. |
 | `secrets/agent-cloud-admin-key` | `agenthub` (read-only mount) | Bearer token for the dsh reclaim admin endpoint; generated from `agent.env`'s `AGENT_CLOUD_API_KEY`, untracked |
-| `.env` (optional, untracked) | Compose interpolation | Host-level switches: pull policy, `DOCKER_GID`, public URLs, proxy addresses, etc. |
+| `.env` (optional, untracked) | Compose interpolation | Host-level switches: pull policy, `DOCKER_GID`, public URLs, proxy addresses, demo-web API origins, etc. |
+| `web/dist/`, `web/nginx.conf.template` | `demo-web` (read-only mounts) | Prebuilt Vue demo console and nginx template (rendered with `envsubst` at startup); no local image build |
+| `server-topology/` | `demo-web` (read-only mount) | `catalog.json` single source of truth plus generated OKF docs, SVG and HTML for the server topology example |
 
 Important Compose details:
 
@@ -134,6 +139,9 @@ explicitly references as `${...}` take effect. Common settings:
 | `AGENTMEM_ALLOWED_ORIGINS` | empty | agentmem CORS allowlist |
 | `AGENTICOPS_HTTP_PROXY` / `AGENTICOPS_HTTPS_PROXY` | empty | Outbound proxy injected into `agent-cloud`, `agenthub` and `agentmem`; must be container-reachable |
 | `AGENTICOPS_NO_PROXY` | `host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres` | Hosts bypassing that proxy; keep `agent-cloud` in-stack traffic direct |
+| `DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT` | `127.0.0.1` / `8081` | Host bind address and port for the Vue demo console (`demo-web`) |
+| `AGENTHUB_API_ORIGIN` | `https://agenthubtest.ariacompute.com` | Public HTTPS origin proxied same-origin by `demo-web` at `/agenthub/*` |
+| `AGENTMEM_API_ORIGIN` | `https://agentmemtest.ariacompute.com` | Public HTTPS origin proxied same-origin by `demo-web` at `/agentmem/*` |
 
 After changing `.env`, recreate the affected containers for the values to take effect (`environment:`
 is read when a container is created):
@@ -299,6 +307,8 @@ Run these commands from this directory:
 
 ```bash
 # 1. Static check: services, images, and no local build
+#    The Vue demo console ships prebuilt in web/dist (committed); refresh with
+#    `cd web && npm install && npm run build` only when editing web/src.
 docker compose config --services
 docker compose config --images
 docker compose config | grep -nE '^[[:space:]]*build:' || true  # must print nothing
@@ -407,13 +417,14 @@ docker compose ps
 curl -fsS http://127.0.0.1:3000/healthz
 curl -fsS http://127.0.0.1:3500/healthz
 curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8081/healthz
 ```
 
 Expected result:
 
-- `agent-cloud`, `agenthub`, `agentmem` and the three database services are `running` (and `healthy`).
+- `agent-cloud`, `agenthub`, `agentmem`, `demo-web` and the three database services are `running` (and `healthy`).
 - `agenthub-files-init` shows `Exited (0)`; that is normal for a one-shot init container.
-- All three `curl` commands return successfully (HTTP 200 with an empty/JSON health payload).
+- All four `curl` commands return successfully (HTTP 200 with an empty/JSON health payload, or `ok` from `demo-web`).
 
 Optional deeper probes:
 
@@ -563,6 +574,62 @@ host disk. `agenttest` is registry-only: live A2A uses the in-stack card URL
 `message/send` calls through the public Cloudflare tunnel cuts them off at
 ~120s as `-32007 resource_unreachable`, so keep the advertised URL in-stack.
 
+## Server topology graph example
+
+`server-topology/` provides a generic datacenter topology example: 2 core switches,
+4 access switches, 4 racks, 8 physical servers and 6 business services (24 nodes,
+37 edges). `server-topology/catalog.json` is the single source of truth for three
+outputs that share the same concept IDs (`topology/...`) and typed relations:
+
+- OKF graph documents in `demo/agentmem-bundle/topology/*.md` (plus `topology/overview.md` with a Mermaid flowchart), seeded into agentmem by `deploy-demos.sh start`;
+- `server-topology/server-topology.svg` and `server-topology/server-topology.html`, a monochrome layered visualisation (core → access → rack → server → service) with clickable node properties;
+- `/topology/catalog.json` served by `demo-web` to the Vue demo frontend.
+
+`demo/agentmem-bundle/ontology.md` and `ubuntu-rca/generate.py` (`NODE_TYPES` / `EDGE_TYPES`, drift
+guard at `ubuntu-rca/generate.py:407`) declare the node types `switch`, `rack`, `server`, `service`
+and the edge types `uplinks_to` (switch→switch), `connected_to` (switch→server), `mounted_in`
+(server→rack), `hosts` (server→service), `depends_on` (service→service). `deploy-demos.sh` checks
+answerability for `核心交换机 接入交换机 机架 服务器 拓扑` after seeding.
+
+```bash
+python3 server-topology/generate.py
+python3 server-topology/generate.py --check
+python3 ubuntu-rca/generate.py --check
+./deploy-demos.sh start
+```
+
+View the graph at `https://agentmemtest.ariacompute.com/?view=graph`, or open
+`server-topology/server-topology.html` / `server-topology/server-topology.svg` for the layered drawing.
+The seeded graph is also visible locally at `http://127.0.0.1:8080/?view=graph`.
+
+## Web demo
+
+`web/` is a Vue 3 + Vite demo console styled after `agenthub/web` (monochrome
+black/white/grey, shared Aria Compute `BrandMark` page logo and
+`favicon.svg` / `favicon-dark.svg` browser tab icons). It is served by `demo-web`
+(`nginx:alpine`) from the committed prebuilt `web/dist` with no local image build,
+and published at `https://agenticops.ariacompute.com` via Cloudflare Tunnel.
+
+- **AgentHub 对话**: log in with `POST /api/auth/login` (or an `ahk_` API key), pick a resource from `GET /api/resources`, then send a prompt plus file attachments via `POST /a2a` `message/send` (inline base64 file parts, 1 MiB body cap, ~700 KiB raw files). Larger files can be staged with `POST /api/files` and referenced by ID in the prompt.
+- **AgentMem 拓扑图**: loads `/topology/catalog.json`, renders the layered SVG, and writes nodes/edges with `PUT /v1/graph/node` and `POST /v1/graph/edges` using a Bearer token entered in the UI. Writes are two-phase (all nodes first, then grouped edges) to avoid `dangling_edge` warnings, and read back `GET /v1/graph`, `/v1/graph/node` and `/v1/graph/neighbors`.
+
+Both public API domains omit CORS headers (agentmem also returns `403 origin not allowed`
+for foreign origins), so `demo-web` reverse-proxies `/agenthub/*` → `https://agenthubtest.ariacompute.com`
+and `/agentmem/*` → `https://agentmemtest.ariacompute.com` with `Origin` cleared. Credentials
+live only in the browser's `sessionStorage` and are never baked into `web/dist`.
+
+```bash
+cd web
+npm install
+npm run build  # refresh web/dist only when editing web/src
+npm run dev    # local dev on http://127.0.0.1:5173
+```
+
+Locally open `http://127.0.0.1:8081/` (or `https://agenticops.ariacompute.com/` after
+Cloudflare Tunnel setup). Note that the write path goes through the Cloudflare Tunnel
+back to this host's agentmem, and the tunnel truncates synchronous `message/send` calls
+at ~120s; keep demo prompts short.
+
 ## Expose AgenticOps with Cloudflare Tunnel
 
 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) keeps
@@ -576,6 +643,7 @@ Cloudflare Access policy the edge adds no authentication, so each service keeps 
 | `agenthubtest.ariacompute.com` | `http://127.0.0.1:3500` |
 | `agenttest.ariacompute.com` | `http://127.0.0.1:3000` |
 | `agentmemtest.ariacompute.com` | `http://127.0.0.1:8080` |
+| `agenticops.ariacompute.com` | `http://127.0.0.1:8081` |
 
 1. On the **AgenticOps host**, install `cloudflared`. The host only needs outbound access to
    Cloudflare (UDP/TCP `7844` carries the tunnel):
@@ -597,6 +665,7 @@ cloudflared tunnel create agenticops
 cloudflared tunnel route dns agenticops agenthubtest.ariacompute.com
 cloudflared tunnel route dns agenticops agenttest.ariacompute.com
 cloudflared tunnel route dns agenticops agentmemtest.ariacompute.com
+cloudflared tunnel route dns agenticops agenticops.ariacompute.com
 ```
 
 `tunnel create` prints the tunnel UUID and writes `~/.cloudflared/<TUNNEL-UUID>.json`; both are
@@ -615,6 +684,8 @@ ingress:
     service: http://127.0.0.1:3000
   - hostname: agentmemtest.ariacompute.com
     service: http://127.0.0.1:8080
+  - hostname: agenticops.ariacompute.com
+    service: http://127.0.0.1:8081
   - service: http_status:404
 ```
 
@@ -675,9 +746,11 @@ for it).
 curl -fsS https://agenthubtest.ariacompute.com/healthz
 curl -fsS -H "Authorization: Bearer $AGENT_CLOUD_API_KEY" https://agenttest.ariacompute.com/v1/governance/status
 curl -fsS https://agentmemtest.ariacompute.com/healthz
+curl -fsS https://agenticops.ariacompute.com/healthz
 ```
 
-Then browse `https://agenthubtest.ariacompute.com/` and `https://agentmemtest.ariacompute.com/`.
+Then browse `https://agenthubtest.ariacompute.com/`, `https://agentmemtest.ariacompute.com/` and
+`https://agenticops.ariacompute.com/` (the Vue demo console).
 
 ### WSL2: fixing intermittent external access
 

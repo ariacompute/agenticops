@@ -349,6 +349,35 @@ services:
       # agenthub resolves `agentmem` on this network to reach /mcp.
       - agenthub-edge
 
+  # ------------------------------------------------------------- demo-web ---
+  # Vue demo console (prebuilt web/dist) served by nginx:alpine; no local image
+  # build. Same-origin proxies forward /agenthub and /agentmem to the public
+  # HTTPS API domains (both omit CORS headers, and agentmem rejects foreign
+  # Origins). Published locally on 127.0.0.1:8081 and through Cloudflare Tunnel
+  # as https://agenticops.ariacompute.com; nginx renders nginx.conf.template
+  # with envsubst at startup from the two API origin variables below.
+  demo-web:
+    image: nginx:alpine
+    depends_on:
+      agenthub:
+        condition: service_started
+      agentmem:
+        condition: service_started
+    environment:
+      AGENTHUB_API_ORIGIN: ${AGENTHUB_API_ORIGIN:-https://agenthubtest.ariacompute.com}
+      AGENTMEM_API_ORIGIN: ${AGENTMEM_API_ORIGIN:-https://agentmemtest.ariacompute.com}
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+    ports:
+      - "${DEMO_WEB_BIND_HOST:-127.0.0.1}:${DEMO_WEB_PORT:-8081}:80"
+    volumes:
+      - ./web/dist:/usr/share/nginx/html:ro
+      - ./web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./server-topology:/usr/share/nginx/topology:ro
+    restart: unless-stopped
+
 volumes:
   agent-pgdata:
   agent-credentials:

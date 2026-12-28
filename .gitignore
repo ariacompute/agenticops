@@ -16,3 +16,7 @@ demo/out/
 __pycache__/
 *.pyc
 ubuntu-rca/runs/
+
+# Vue demo frontend: dependencies only; web/dist is committed because Compose
+# mounts it read-only and never builds images locally.
+web/node_modules/

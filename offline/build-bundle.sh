@@ -114,6 +114,9 @@ docker compose version >/dev/null 2>&1 || die "docker compose v2 is required"
 for f in agent.env agenthub.env agentmem.env; do
   [ -f "$AGENTICOPS_DIR/$f" ] || die "env file not found: $AGENTICOPS_DIR/$f"
 done
+for f in web/dist/index.html web/nginx.conf.template server-topology/catalog.json; do
+  [ -f "$AGENTICOPS_DIR/$f" ] || die "web demo asset not found: $AGENTICOPS_DIR/$f (run 'cd web && npm run build')"
+done
 
 if [ -z "$VERSION" ]; then
   VERSION=$(git -C "$AGENTICOPS_DIR" describe --tags --always --dirty 2>/dev/null || date +%Y%m%d)
@@ -381,6 +384,10 @@ fi
 # ---------------------------------------------------------------- package -----
 
 install -m 0644 "$COMPOSE_FILE" "$STAGE/docker-compose.yml"
+mkdir -p "$STAGE/web"
+cp -R "$AGENTICOPS_DIR/web/dist" "$STAGE/web/dist"
+install -m 0644 "$AGENTICOPS_DIR/web/nginx.conf.template" "$STAGE/web/nginx.conf.template"
+cp -R "$AGENTICOPS_DIR/server-topology" "$STAGE/server-topology"
 install -m 0755 "$SCRIPT_DIR/install.sh" "$STAGE/install.sh"
 install -m 0755 "$SCRIPT_DIR/configure.sh" "$STAGE/configure.sh"
 install -m 0644 "$AGENTICOPS_DIR/README.md" "$STAGE/README.md"

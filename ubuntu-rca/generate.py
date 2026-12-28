@@ -22,6 +22,7 @@ CASES = HERE / "cases"
 
 NODE_TYPES = {
     "ontology-schema", "alert", "asset", "metric", "log", "runbook", "report",
+    "switch", "rack", "server", "service",
 }
 EDGE_TYPES = {
     "affects": ({"alert"}, {"asset"}),
@@ -30,6 +31,11 @@ EDGE_TYPES = {
     "governed_by": ({"asset"}, {"runbook"}),
     "derived_from": ({"metric"}, {"metric"}),
     "summarized_in": ({"alert", "metric", "log"}, {"report"}),
+    "uplinks_to": ({"switch"}, {"switch"}),
+    "connected_to": ({"switch"}, {"server"}),
+    "mounted_in": ({"server"}, {"rack"}),
+    "hosts": ({"server"}, {"service"}),
+    "depends_on": ({"service"}, {"service"}),
 }
 SKILLS = {"fault-scoping", "joint-diagnosis", "report-draft", "knowledge-qa"}
 READ_TOOLS = [
@@ -69,7 +75,16 @@ def frontmatter(fields):
         elif isinstance(value, dict):
             lines.append(f"{key}:")
             for k, v in value.items():
-                if isinstance(v, list):
+                if isinstance(v, dict):
+                    lines.append(f"  {k}:")
+                    for sk, sv in v.items():
+                        if isinstance(sv, dict):
+                            lines.append(f"    {sk}:")
+                            for tk, tv in sv.items():
+                                lines.append(f"      {tk}: {yaml_str(tv)}")
+                        else:
+                            lines.append(f"    {sk}: {yaml_str(sv)}")
+                elif isinstance(v, list):
                     lines.append(f"  {k}:")
                     for item in v:
                         parts = yaml_map(item)

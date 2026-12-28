@@ -1,0 +1,277 @@
+{
+  "name": "通用机房服务器拓扑示例",
+  "version": "1.0.0",
+  "console_url": "https://agentmemtest.ariacompute.com/?view=graph",
+  "description": "核心交换机 / 接入交换机 / 机柜 / 物理服务器 / 业务服务五层通用机房拓扑；作为 agentmem OKF 图谱与 Web 演示前端的单一数据源。",
+  "layers": ["switch", "rack", "server", "service"],
+  "edge_types": {
+    "uplinks_to": {"from": ["switch"], "to": ["switch"]},
+    "connected_to": {"from": ["switch"], "to": ["server"]},
+    "mounted_in": {"from": ["server"], "to": ["rack"]},
+    "hosts": {"from": ["server"], "to": ["service"]},
+    "depends_on": {"from": ["service"], "to": ["service"]}
+  },
+  "nodes": [
+    {
+      "id": "topology/core-sw-01",
+      "type": "switch",
+      "role": "core",
+      "label": "核心交换机-01",
+      "description": "机房核心层主交换机，承载全部接入交换机的上联与东西向流量。",
+      "properties": {"ip": "10.0.0.1", "vlan": "VLAN10,VLAN20", "bandwidth": "40Gbps", "owner": "网络运维组", "role": "core"},
+      "edges": []
+    },
+    {
+      "id": "topology/core-sw-02",
+      "type": "switch",
+      "role": "core",
+      "label": "核心交换机-02",
+      "description": "机房核心层备交换机，与核心交换机-01 组成冗余上联。",
+      "properties": {"ip": "10.0.0.2", "vlan": "VLAN10,VLAN20", "bandwidth": "40Gbps", "owner": "网络运维组", "role": "core"},
+      "edges": []
+    },
+    {
+      "id": "topology/access-sw-01",
+      "type": "switch",
+      "role": "access",
+      "label": "接入交换机-01",
+      "description": "A 机柜接入交换机，双上联至两台核心交换机。",
+      "properties": {"ip": "10.0.1.1", "vlan": "VLAN10", "bandwidth": "10Gbps", "owner": "网络运维组", "role": "access", "rack": "A"},
+      "edges": [
+        {"to": "topology/core-sw-01", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/core-sw-02", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-01", "type": "connected_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-02", "type": "connected_to", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/access-sw-02",
+      "type": "switch",
+      "role": "access",
+      "label": "接入交换机-02",
+      "description": "B 机柜接入交换机，双上联至两台核心交换机。",
+      "properties": {"ip": "10.0.1.2", "vlan": "VLAN10", "bandwidth": "10Gbps", "owner": "网络运维组", "role": "access", "rack": "B"},
+      "edges": [
+        {"to": "topology/core-sw-01", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/core-sw-02", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-03", "type": "connected_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-04", "type": "connected_to", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/access-sw-03",
+      "type": "switch",
+      "role": "access",
+      "label": "接入交换机-03",
+      "description": "C 机柜接入交换机，双上联至两台核心交换机。",
+      "properties": {"ip": "10.0.1.3", "vlan": "VLAN20", "bandwidth": "10Gbps", "owner": "网络运维组", "role": "access", "rack": "C"},
+      "edges": [
+        {"to": "topology/core-sw-01", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/core-sw-02", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-05", "type": "connected_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-06", "type": "connected_to", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/access-sw-04",
+      "type": "switch",
+      "role": "access",
+      "label": "接入交换机-04",
+      "description": "D 机柜接入交换机，双上联至两台核心交换机。",
+      "properties": {"ip": "10.0.1.4", "vlan": "VLAN20", "bandwidth": "10Gbps", "owner": "网络运维组", "role": "access", "rack": "D"},
+      "edges": [
+        {"to": "topology/core-sw-01", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/core-sw-02", "type": "uplinks_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-07", "type": "connected_to", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/srv-08", "type": "connected_to", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/rack-a",
+      "type": "rack",
+      "role": "rack",
+      "label": "A 机柜",
+      "description": "入口业务机柜，承载网关与静态 Web 服务。",
+      "properties": {"site": "通用机房A", "u_height": "42U", "owner": "机房设施组", "role": "rack"},
+      "edges": []
+    },
+    {
+      "id": "topology/rack-b",
+      "type": "rack",
+      "role": "rack",
+      "label": "B 机柜",
+      "description": "应用服务机柜，承载 API 与计算节点。",
+      "properties": {"site": "通用机房A", "u_height": "42U", "owner": "机房设施组", "role": "rack"},
+      "edges": []
+    },
+    {
+      "id": "topology/rack-c",
+      "type": "rack",
+      "role": "rack",
+      "label": "C 机柜",
+      "description": "数据服务机柜，承载数据库与缓存节点。",
+      "properties": {"site": "通用机房A", "u_height": "42U", "owner": "机房设施组", "role": "rack"},
+      "edges": []
+    },
+    {
+      "id": "topology/rack-d",
+      "type": "rack",
+      "role": "rack",
+      "label": "D 机柜",
+      "description": "后台任务机柜，承载异步工作节点与备用服务器。",
+      "properties": {"site": "通用机房A", "u_height": "42U", "owner": "机房设施组", "role": "rack"},
+      "edges": []
+    },
+    {
+      "id": "topology/srv-01",
+      "type": "server",
+      "role": "server",
+      "label": "srv-01",
+      "description": "2U 通用服务器，承载入口网关服务。",
+      "properties": {"ip": "10.0.10.11", "rack": "A", "u_position": "U32-U33", "spec": "16 vCPU / 32 GiB", "owner": "平台运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-a", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-gateway", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-02",
+      "type": "server",
+      "role": "server",
+      "label": "srv-02",
+      "description": "2U 通用服务器，承载静态 Web 服务。",
+      "properties": {"ip": "10.0.10.12", "rack": "A", "u_position": "U30-U31", "spec": "16 vCPU / 32 GiB", "owner": "平台运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-a", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-web", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-03",
+      "type": "server",
+      "role": "server",
+      "label": "srv-03",
+      "description": "2U 计算服务器，承载业务 API 服务。",
+      "properties": {"ip": "10.0.10.21", "rack": "B", "u_position": "U32-U33", "spec": "32 vCPU / 64 GiB", "owner": "应用运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-b", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-api", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-04",
+      "type": "server",
+      "role": "server",
+      "label": "srv-04",
+      "description": "2U 计算服务器，作为应用扩容备用节点。",
+      "properties": {"ip": "10.0.10.22", "rack": "B", "u_position": "U30-U31", "spec": "32 vCPU / 64 GiB", "owner": "应用运维组", "role": "server"},
+      "edges": [{"to": "topology/rack-b", "type": "mounted_in", "evidence": "server-topology/catalog.json"}]
+    },
+    {
+      "id": "topology/srv-05",
+      "type": "server",
+      "role": "server",
+      "label": "srv-05",
+      "description": "2U 存储型服务器，承载主数据库服务。",
+      "properties": {"ip": "10.0.10.31", "rack": "C", "u_position": "U32-U33", "spec": "16 vCPU / 128 GiB / NVMe", "owner": "数据运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-c", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-db", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-06",
+      "type": "server",
+      "role": "server",
+      "label": "srv-06",
+      "description": "2U 内存型服务器，承载缓存服务。",
+      "properties": {"ip": "10.0.10.32", "rack": "C", "u_position": "U30-U31", "spec": "16 vCPU / 256 GiB", "owner": "数据运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-c", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-cache", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-07",
+      "type": "server",
+      "role": "server",
+      "label": "srv-07",
+      "description": "2U 通用服务器，承载异步任务服务。",
+      "properties": {"ip": "10.0.10.41", "rack": "D", "u_position": "U32-U33", "spec": "16 vCPU / 32 GiB", "owner": "平台运维组", "role": "server"},
+      "edges": [
+        {"to": "topology/rack-d", "type": "mounted_in", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-worker", "type": "hosts", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/srv-08",
+      "type": "server",
+      "role": "server",
+      "label": "srv-08",
+      "description": "2U 通用服务器，作为离线任务备用节点。",
+      "properties": {"ip": "10.0.10.42", "rack": "D", "u_position": "U30-U31", "spec": "16 vCPU / 32 GiB", "owner": "平台运维组", "role": "server"},
+      "edges": [{"to": "topology/rack-d", "type": "mounted_in", "evidence": "server-topology/catalog.json"}]
+    },
+    {
+      "id": "topology/svc-gateway",
+      "type": "service",
+      "role": "service",
+      "label": "api-gateway",
+      "description": "统一入口网关，路由至 Web 与 API 服务。",
+      "properties": {"port": "443", "protocol": "HTTPS", "tier": "edge", "owner": "平台运维组", "role": "service"},
+      "edges": [
+        {"to": "topology/svc-web", "type": "depends_on", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-api", "type": "depends_on", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/svc-web",
+      "type": "service",
+      "role": "service",
+      "label": "web-frontend",
+      "description": "静态页面与前端资源服务。",
+      "properties": {"port": "80", "protocol": "HTTP", "tier": "frontend", "owner": "应用运维组", "role": "service"},
+      "edges": [{"to": "topology/svc-api", "type": "depends_on", "evidence": "server-topology/catalog.json"}]
+    },
+    {
+      "id": "topology/svc-api",
+      "type": "service",
+      "role": "service",
+      "label": "app-api",
+      "description": "核心业务 API 服务，读写数据库与缓存并投递后台任务。",
+      "properties": {"port": "8080", "protocol": "HTTP", "tier": "backend", "owner": "应用运维组", "role": "service"},
+      "edges": [
+        {"to": "topology/svc-db", "type": "depends_on", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-cache", "type": "depends_on", "evidence": "server-topology/catalog.json"},
+        {"to": "topology/svc-worker", "type": "depends_on", "evidence": "server-topology/catalog.json"}
+      ]
+    },
+    {
+      "id": "topology/svc-db",
+      "type": "service",
+      "role": "service",
+      "label": "db-primary",
+      "description": "主数据库服务，提供持久化存储。",
+      "properties": {"port": "5432", "protocol": "PostgreSQL", "tier": "data", "owner": "数据运维组", "role": "service"},
+      "edges": []
+    },
+    {
+      "id": "topology/svc-cache",
+      "type": "service",
+      "role": "service",
+      "label": "redis-cache",
+      "description": "分布式缓存服务，缓解数据库读取压力。",
+      "properties": {"port": "6379", "protocol": "RESP", "tier": "data", "owner": "数据运维组", "role": "service"},
+      "edges": []
+    },
+    {
+      "id": "topology/svc-worker",
+      "type": "service",
+      "role": "service",
+      "label": "job-worker",
+      "description": "异步作业处理服务，执行批处理与报表任务。",
+      "properties": {"port": "9090", "protocol": "HTTP", "tier": "worker", "owner": "平台运维组", "role": "service"},
+      "edges": [{"to": "topology/svc-db", "type": "depends_on", "evidence": "server-topology/catalog.json"}]
+    }
+  ]
+}

@@ -85,6 +85,7 @@ fi
 
 BUNDLE_ROOT="$SCRIPT_DIR"
 for req in docker-compose.yml config/agent.env config/agenthub.env config/agentmem.env \
+           web/dist/index.html web/nginx.conf.template server-topology/catalog.json \
            images/images.tar images/manifest.tsv bundle-info.txt SHA256SUMS; do
   [ -e "$BUNDLE_ROOT/$req" ] || die "invalid bundle: missing $req"
 done
@@ -271,6 +272,10 @@ fi
 # they must exist even for an empty plugin set.
 install_bundle_dir "$BUNDLE_ROOT/dsh-plugins" "$DIR/dsh-plugins"
 install_bundle_dir "$BUNDLE_ROOT/dsh-plugin-seed" "$DIR/dsh-plugin-seed"
+# Prebuilt Vue demo console and its shared topology catalog (Compose mounts
+# both read-only; no image is built on the target host).
+install_bundle_dir "$BUNDLE_ROOT/web" "$DIR/web"
+install_bundle_dir "$BUNDLE_ROOT/server-topology" "$DIR/server-topology"
 
 if [ "$EXISTING" -eq 0 ] || [ "$FORCE_CONFIG" -eq 1 ]; then
   for f in agent.env agenthub.env agentmem.env; do
@@ -392,7 +397,7 @@ if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
       mutate chown "$SUDO_UID:$SUDO_GID" "$DIR/$f"
     fi
   done
-  for d in dsh-plugins dsh-plugin-seed agentskill; do
+  for d in dsh-plugins dsh-plugin-seed agentskill web server-topology; do
     if [ -d "$DIR/$d" ]; then
       mutate chown -R "$SUDO_UID:$SUDO_GID" "$DIR/$d"
     fi

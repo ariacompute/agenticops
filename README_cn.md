@@ -21,6 +21,7 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 | `agenthub-postgres` | `postgres:16-alpine` | 不发布（仅内网） | 在 `agenthub-data` 上别名 `postgres`，监听 `5434` |
 | `agentmem-postgres` | `pgvector/pgvector:pg16` | 不发布（仅内网） | 在 `agentmem-net` 上别名 `postgres` |
 | `agenthub-files-init` | `ariacompute/agenthub:latest` | 无 | 一次性修正卷属主（UID/GID `10001`），`up` 后退出 |
+| `demo-web` | `nginx:alpine` | `127.0.0.1:8081`（`DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT` 默认值） | Vue 演示前端（`web/dist`），同源反代公网 agenthub/agentmem API；以 `https://agenticops.ariacompute.com` 对外发布 |
 
 使用 `ariacompute/agent-cloud:latest`、`ariacompute/agenthub:latest` 和
 `ariacompute/agentmem-server:latest` 的四个服务都设置了
@@ -34,10 +35,12 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 `agent-pgdata`、`agent-credentials`、`agenthub-pgdata`、`agenthub-backups`、`agenthub-files`、
 `agentmem-pgdata`、`agentmem-data`。
 
-> 本套部署**不包含 nginx**。`agent-cloud` 直连 API 默认只绑定 `127.0.0.1:3000`，`agentmem` 只绑定
-> `127.0.0.1:8080`，因此同机反向代理可以直接访问；若反向代理在另一台主机上，需要在
-> `.env` 或命令行设置 `CLOUD_BIND_HOST=0.0.0.0`（或其地址）。`agenthub` 发布 `3500`。
-> 部署到 localhost 之外时，请在自己的反向代理上终止 TLS。
+> 本套部署**不包含**面向三个核心服务的 TLS 反向代理。`agent-cloud` 直连 API 默认只绑定
+> `127.0.0.1:3000`，`agentmem` 只绑定 `127.0.0.1:8080`，因此同机反向代理可以直接访问；若反向代理
+> 在另一台主机上，需要在 `.env` 或命令行设置 `CLOUD_BIND_HOST=0.0.0.0`（或其地址）。`agenthub`
+> 发布 `3500`。唯一的 nginx 容器是 `demo-web`，用于托管 Vue 演示前端并把 `/agenthub/*` 与
+> `/agentmem/*` 反向代理到公网 HTTPS API 域名。部署到 localhost 之外时，请在自己的反向代理或
+> Cloudflare Tunnel 上终止 TLS。
 
 ## 配置来源
 
@@ -47,7 +50,9 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 | `agenthub.env` | `agenthub` | 引导管理员、会话、功能开关、`DATABASE_URL`、dsh 回收调度等 |
 | `agentmem.env` | `agentmem-postgres`、`agentmem` | `POSTGRES_*`、`AGENTMEM_PG_DSN`、鉴权令牌等 |
 | `secrets/agent-cloud-admin-key` | `agenthub`（只读挂载） | dsh 回收管理接口的 Bearer token；由 `agent.env` 的 `AGENT_CLOUD_API_KEY` 生成，未跟踪 |
-| `.env`（可选，未跟踪） | Compose 插值 | 宿主级开关：拉取策略、`DOCKER_GID`、对外 URL、代理地址等 |
+| `.env`（可选，未跟踪） | Compose 插值 | 宿主级开关：拉取策略、`DOCKER_GID`、对外 URL、代理地址、demo-web API 域名等 |
+| `web/dist/`、`web/nginx.conf.template` | `demo-web`（只读挂载） | 预构建 Vue 演示前端与 nginx 模板（启动时 `envsubst` 渲染）；不在本地构建镜像 |
+| `server-topology/` | `demo-web`（只读挂载） | `catalog.json` 单一事实源，以及生成的 OKF 文档、SVG 与 HTML 服务器拓扑示例 |
 
 几个容易踩坑的 Compose 细节：
 
@@ -116,6 +121,9 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 | `AGENTMEM_ALLOWED_ORIGINS` | 空 | agentmem CORS 白名单 |
 | `AGENTICOPS_HTTP_PROXY` / `AGENTICOPS_HTTPS_PROXY` | 空 | 注入 `agent-cloud`、`agenthub`、`agentmem` 的出站代理，必须是容器可达地址 |
 | `AGENTICOPS_NO_PROXY` | `host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres` | 绕过该代理的主机列表；`agent-cloud` 栈内流量须保持直连 |
+| `DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT` | `127.0.0.1` / `8081` | Vue 演示前端（`demo-web`）的宿主绑定地址与端口 |
+| `AGENTHUB_API_ORIGIN` | `https://agenthubtest.ariacompute.com` | `demo-web` 在 `/agenthub/*` 同源反代的公网 HTTPS API 域名 |
+| `AGENTMEM_API_ORIGIN` | `https://agentmemtest.ariacompute.com` | `demo-web` 在 `/agentmem/*` 同源反代的公网 HTTPS API 域名 |
 
 修改 `.env` 后需要重建对应容器才会生效（`environment:` 在容器创建时读取）：
 
@@ -269,6 +277,8 @@ dsh 的默认 `deepseek-official` adapter 每次请求都发送 `max_tokens: 256
 
 ```bash
 # 1. 静态检查：服务、镜像、确认没有本地构建
+#    Vue 演示前端以预构建产物 web/dist 提交；仅在修改 web/src 时执行
+#    `cd web && npm install && npm run build` 刷新。
 docker compose config --services
 docker compose config --images
 docker compose config | grep -nE '^[[:space:]]*build:' || true  # 应无输出
@@ -369,13 +379,14 @@ docker compose ps
 curl -fsS http://127.0.0.1:3000/healthz
 curl -fsS http://127.0.0.1:3500/healthz
 curl -fsS http://127.0.0.1:8080/healthz
+curl -fsS http://127.0.0.1:8081/healthz
 ```
 
 预期结果：
 
-- `agent-cloud`、`agenthub`、`agentmem` 与三个数据库服务均为 `running`（且 `healthy`）。
+- `agent-cloud`、`agenthub`、`agentmem`、`demo-web` 与三个数据库服务均为 `running`（且 `healthy`）。
 - `agenthub-files-init` 显示 `Exited (0)`，这是一次性初始化容器的正常状态。
-- 三条 `curl` 都成功返回（HTTP 200，响应体可能为空或为健康检查 JSON）。
+- 四条 `curl` 都成功返回（HTTP 200，响应体可能为空、为健康检查 JSON，或 `demo-web` 的 `ok`）。
 
 可选的深度探测：
 
@@ -519,6 +530,59 @@ agentmem HTTP 写接口入库，再以 `resourceId=agenticops-demo-agenttest` �
 Cloudflare 隧道会在约 120 秒被截断并报 `-32007 resource_unreachable`，
 因此卡片宣告地址应保持栈内。
 
+## 服务器拓扑图示例
+
+`server-topology/` 提供通用机房拓扑示例：2 台核心交换机、4 台接入交换机、4 个机架、
+8 台物理服务器和 6 个业务服务（24 节点、37 边）。`server-topology/catalog.json` 是单一事实源，
+同时派生三份使用相同概念 ID（`topology/...`）与类型化关系的产物：
+
+- `demo/agentmem-bundle/topology/*.md` 中的 OKF 图谱文档（含附带 Mermaid flowchart 的 `topology/overview.md`），由 `deploy-demos.sh start` 播种进 agentmem；
+- `server-topology/server-topology.svg` 与 `server-topology/server-topology.html`，黑白灰单色分层可视化（核心 → 接入 → 机架 → 服务器 → 服务），点击节点可查看属性；
+- `demo-web` 向 Vue 演示前端提供的 `/topology/catalog.json`。
+
+`demo/agentmem-bundle/ontology.md` 与 `ubuntu-rca/generate.py`（`NODE_TYPES` / `EDGE_TYPES`，drift
+守卫位于 `ubuntu-rca/generate.py:407`）声明节点类型 `switch`、`rack`、`server`、`service`，以及
+边类型 `uplinks_to`（switch→switch）、`connected_to`（switch→server）、`mounted_in`
+（server→rack）、`hosts`（server→service）、`depends_on`（service→service）。`deploy-demos.sh`
+播种后会校验 `核心交换机 接入交换机 机架 服务器 拓扑` 的可回答性。
+
+```bash
+python3 server-topology/generate.py
+python3 server-topology/generate.py --check
+python3 ubuntu-rca/generate.py --check
+./deploy-demos.sh start
+```
+
+在 `https://agentmemtest.ariacompute.com/?view=graph` 查看图谱，或打开
+`server-topology/server-topology.html` / `server-topology/server-topology.svg` 查看分层绘图。
+本机也可访问 `http://127.0.0.1:8080/?view=graph`。
+
+## Web 演示前端
+
+`web/` 是 Vue 3 + Vite 演示控制台，风格对齐 `agenthub/web`（黑白灰单色、复用 Aria Compute
+`BrandMark` 页面 logo 与 `favicon.svg` / `favicon-dark.svg` 浏览器 tab logo）。它由 `demo-web`
+（`nginx:alpine`）托管已提交到仓库的预构建产物 `web/dist`，不在本地构建镜像，并通过
+Cloudflare Tunnel 以 `https://agenticops.ariacompute.com` 对外发布。
+
+- **AgentHub 对话**：通过 `POST /api/auth/login`（或 `ahk_` API Key）登录，从 `GET /api/resources` 选择资源，再用 `POST /a2a` `message/send` 一次发送提示词与文件附件（内联 base64 文件 part，请求体上限 1 MiB，原始文件约 ≤700 KiB）。大文件可先用 `POST /api/files` 上传并在提示词中引用文件 ID。
+- **AgentMem 拓扑图**：加载 `/topology/catalog.json` 并渲染分层 SVG，使用页面输入的 Bearer token 经 `PUT /v1/graph/node` 与 `POST /v1/graph/edges` 写入节点/边。写入分两阶段（先全部节点、再按起点聚合边）以避免 `dangling_edge` 告警，并回读 `GET /v1/graph`、`/v1/graph/node` 与 `/v1/graph/neighbors`。
+
+两个公网 API 域名均不下发 CORS 头（agentmem 对非白名单 Origin 还会返回 `403 origin not allowed`），
+因此 `demo-web` 在清空 `Origin` 后将 `/agenthub/*` 同源反代至 `https://agenthubtest.ariacompute.com`，
+将 `/agentmem/*` 反代至 `https://agentmemtest.ariacompute.com`。凭据只存于浏览器 `sessionStorage`，
+不会写入 `web/dist`。
+
+```bash
+cd web
+npm install
+npm run build  # 仅在修改 web/src 时刷新 web/dist
+npm run dev    # 本地开发 http://127.0.0.1:5173
+```
+
+本地打开 `http://127.0.0.1:8081/`（配置 Cloudflare Tunnel 后访问
+`https://agenticops.ariacompute.com/`）。注意写入链路会经 Cloudflare 隧道回到本机 agentmem，
+隧道会在约 120 秒截断同步 `message/send`，演示提示词宜简短。
+
 ## 使用 Cloudflare Tunnel 内网穿透
 
 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)
@@ -532,6 +596,7 @@ Cloudflare 终止，并按 Host 把请求转发到内网 `3500`（agenthub）、
 | `agenthubtest.ariacompute.com` | `http://127.0.0.1:3500` |
 | `agenttest.ariacompute.com` | `http://127.0.0.1:3000` |
 | `agentmemtest.ariacompute.com` | `http://127.0.0.1:8080` |
+| `agenticops.ariacompute.com` | `http://127.0.0.1:8081` |
 
 1. 在 **AgenticOps 主机**上安装 `cloudflared`。主机只需能出站访问 Cloudflare（隧道的
    UDP/TCP `7844`）：
@@ -553,6 +618,7 @@ cloudflared tunnel create agenticops
 cloudflared tunnel route dns agenticops agenthubtest.ariacompute.com
 cloudflared tunnel route dns agenticops agenttest.ariacompute.com
 cloudflared tunnel route dns agenticops agentmemtest.ariacompute.com
+cloudflared tunnel route dns agenticops agenticops.ariacompute.com
 ```
 
 `tunnel create` 会打印隧道 UUID，并写出 `~/.cloudflared/<TUNNEL-UUID>.json`，下一步两处都要用到。
@@ -570,6 +636,8 @@ ingress:
     service: http://127.0.0.1:3000
   - hostname: agentmemtest.ariacompute.com
     service: http://127.0.0.1:8080
+  - hostname: agenticops.ariacompute.com
+    service: http://127.0.0.1:8081
   - service: http_status:404
 ```
 
@@ -625,9 +693,11 @@ AGENTMEM_ALLOWED_ORIGINS=https://agentmemtest.ariacompute.com \
 curl -fsS https://agenthubtest.ariacompute.com/healthz
 curl -fsS -H "Authorization: Bearer $AGENT_CLOUD_API_KEY" https://agenttest.ariacompute.com/v1/governance/status
 curl -fsS https://agentmemtest.ariacompute.com/healthz
+curl -fsS https://agenticops.ariacompute.com/healthz
 ```
 
-然后访问 `https://agenthubtest.ariacompute.com/` 与 `https://agentmemtest.ariacompute.com/`。
+然后访问 `https://agenthubtest.ariacompute.com/`、`https://agentmemtest.ariacompute.com/` 与
+`https://agenticops.ariacompute.com/`（Vue 演示前端）。
 
 ### WSL2：修复外部访问间歇失败
 

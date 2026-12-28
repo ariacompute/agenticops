@@ -1242,7 +1242,8 @@ PY
     'Ubuntu 高 load average stress-ng CPU 告警' \
     'OOM killer 内存耗尽 postgresql' \
     'inode 耗尽 磁盘空间尚余' \
-    'systemd start-limit-hit 8080 端口占用'
+    'systemd start-limit-hit 8080 端口占用' \
+    '核心交换机 接入交换机 机架 服务器 拓扑'
   do
     code="$(curl -s -o "$BODY" -w '%{http_code}' --noproxy '*' -X POST \
       -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \

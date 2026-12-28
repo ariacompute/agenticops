@@ -1,0 +1,44 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /topology/ {
+        alias /usr/share/nginx/topology/;
+    }
+
+    # Same-origin reverse proxies to the public API domains. Clearing Origin
+    # satisfies agenthub CSRF and agentmem AGENTMEM_ALLOWED_ORIGINS checks.
+    location /agenthub/ {
+        proxy_pass ${AGENTHUB_API_ORIGIN}/;
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Origin "";
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header Authorization $http_authorization;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+        proxy_buffering off;
+    }
+
+    location /agentmem/ {
+        proxy_pass ${AGENTMEM_API_ORIGIN}/;
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Origin "";
+        proxy_set_header Authorization $http_authorization;
+        proxy_read_timeout 180s;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

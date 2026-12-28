@@ -9,6 +9,10 @@ graph_schema:
     log: {description: 与故障窗重叠的日志片段}
     runbook: {description: 处置规范与运维知识条款}
     report: {description: 故障与巡检报告时间线}
+    switch: {description: 核心与接入网络设备}
+    rack: {description: 机房机柜}
+    server: {description: 机架内物理服务器}
+    service: {description: 服务器承载的业务服务}
   edge_types:
     affects: {from: [alert], to: [asset]}
     observed_in: {from: [metric, log], to: [asset]}
@@ -16,6 +20,11 @@ graph_schema:
     governed_by: {from: [asset], to: [runbook]}
     derived_from: {from: [metric], to: [metric]}
     summarized_in: {from: [alert, metric, log], to: [report]}
+    uplinks_to: {from: [switch], to: [switch]}
+    connected_to: {from: [switch], to: [server]}
+    mounted_in: {from: [server], to: [rack]}
+    hosts: {from: [server], to: [service]}
+    depends_on: {from: [service], to: [service]}
 ---
 # AgenticOps 运维本体
 
