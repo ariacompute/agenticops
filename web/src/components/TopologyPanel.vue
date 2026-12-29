@@ -221,7 +221,7 @@ onMounted(loadCatalog)
         <span class="chip" v-if="stats">nodes: <strong>{{ stats.nodes }}</strong> · edges: <strong>{{ stats.edges }}</strong></span>
       </div>
       <div class="grid grid-3">
-        <div class="field" style="grid-column: span 2">
+        <div class="field field-wide">
           <label>agentmem API token（Bearer，仅存 sessionStorage）</label>
           <input
             :value="token"
@@ -230,7 +230,7 @@ onMounted(loadCatalog)
             @input="emit('update:token', $event.target.value)"
           />
         </div>
-        <div class="field" style="justify-content: flex-end">
+        <div class="field field-actions">
           <div class="actions">
             <button type="button" :disabled="busy" @click="readGraph"><RefreshCw :size="14" /> 读取图统计</button>
             <button class="btn-primary" type="button" :disabled="busy || !token" @click="writeCatalog">
@@ -258,7 +258,8 @@ onMounted(loadCatalog)
           <span class="spacer"></span>
           <span class="chip">{{ nodes.length }} 节点 · {{ edges.length }} 边</span>
         </div>
-        <svg class="topo-svg" viewBox="0 0 1380 840" role="img" :aria-label="catalog.name">
+        <div class="topo-scroll">
+          <svg class="topo-svg" viewBox="0 0 1380 840" role="img" :aria-label="catalog.name">
           <defs>
             <marker id="topo-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0 0 10 5 0 10z" fill="var(--text-3)" />
@@ -306,7 +307,9 @@ onMounted(loadCatalog)
               <text :x="layout[n.id].x" :y="layout[n.id].y + 14" text-anchor="middle" font-size="10" font-family="monospace" :fill="`var(--node-${n.type}-ink)`">{{ n.type }}</text>
             </template>
           </g>
-        </svg>
+          </svg>
+        </div>
+        <p class="hint topo-hint">左右滑动查看完整拓扑</p>
         <div class="topo-legend" style="margin-top: 12px">
           <span v-for="t in EDGE_TYPES" :key="t"><i :style="{ borderTopStyle: DASH[t] ? 'dashed' : 'solid' }"></i>{{ t }}</span>
         </div>

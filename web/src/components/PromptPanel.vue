@@ -128,7 +128,7 @@ defineExpose({ loadResources })
           <div class="field">
             <label>目标资源（metadata.resourceId）</label>
             <div class="field-row">
-              <select v-model="resourceId" style="flex: 1; min-width: 220px">
+              <select v-model="resourceId">
                 <option value="">不指定资源（由 hub 默认路由）</option>
                 <option v-for="r in resources" :key="r.id" :value="r.id">
                   {{ r.name || r.id }} · {{ r.kind }} ({{ r.id }})
