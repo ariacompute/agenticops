@@ -47,7 +47,7 @@ async function loginHub(password = '') {
       hubUser.value = res?.user || null
       sessionStorage.setItem(KEY_EMAIL, hubEmail.value.trim())
     } catch (err) {
-      authError.value = `登录失败：${err.message}`
+      authError.value = `登录失败：${err.message}（提交邮箱：${hubEmail.value.trim()}，密码长度：${password.length}）`
     }
   } finally {
     hubBusy.value = false
