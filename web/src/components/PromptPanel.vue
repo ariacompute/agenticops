@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { Paperclip, Send, Upload, X } from '@lucide/vue'
 import * as hub from '../api/agenthub.js'
 
@@ -11,6 +11,14 @@ const props = defineProps({
 const emit = defineEmits(['update:email', 'update:api-key', 'login'])
 
 const password = ref('')
+watch(() => props.hubUser, async (user) => {
+  if (!user) return
+  password.value = ''
+  await loadResources()
+})
+function submitLogin() {
+  emit('login', password.value)
+}
 const resources = ref([])
 const resourceId = ref('')
 const prompt = ref('请简要总结附件内容，并列出关键要点。')
@@ -91,7 +99,7 @@ defineExpose({ loadResources })
         </div>
         <div class="field">
           <label>密码</label>
-          <input v-model="password" type="password" placeholder="agenthub.env 中的管理员密码" @keydown.enter="emit('login')" />
+          <input v-model="password" type="password" placeholder="agenthub.env 中的管理员密码" @keydown.enter="submitLogin" />
         </div>
         <div class="field">
           <label>或使用 API Key（ahk_…）</label>
@@ -99,7 +107,7 @@ defineExpose({ loadResources })
         </div>
       </div>
       <div class="actions" style="margin-top: 14px">
-        <button class="btn-primary" type="button" @click="emit('login')">登录 / 校验</button>
+        <button class="btn-primary" type="button" @click="submitLogin">登录 / 校验</button>
         <span class="hint">登录接口为 POST /api/auth/login，会话 Cookie 由浏览器持有</span>
       </div>
     </section>

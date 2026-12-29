@@ -15,7 +15,6 @@ const KEY_THEME = 'agenthub.theme'
 const tab = ref('prompt')
 const hubUser = ref(null)
 const hubEmail = ref(sessionStorage.getItem(KEY_EMAIL) || '')
-const hubPassword = ref('')
 const hubApiKey = ref(sessionStorage.getItem(KEY_APIKEY) || '')
 const memToken = ref(sessionStorage.getItem(KEY_TOKEN) || '')
 const theme = ref(document.documentElement.dataset.theme || 'dark')
@@ -27,7 +26,7 @@ function toggleTheme() {
   localStorage.setItem(KEY_THEME, theme.value)
 }
 
-async function loginHub() {
+async function loginHub(password = '') {
   authError.value = ''
   if (hubApiKey.value.trim()) {
     hub.setApiKey(hubApiKey.value)
@@ -41,10 +40,9 @@ async function loginHub() {
     }
   }
   try {
-    const res = await hub.login(hubEmail.value.trim(), hubPassword.value)
+    const res = await hub.login(hubEmail.value.trim(), password)
     hubUser.value = res?.user || null
     sessionStorage.setItem(KEY_EMAIL, hubEmail.value.trim())
-    hubPassword.value = ''
   } catch (err) {
     authError.value = `登录失败：${err.message}`
   }
@@ -60,7 +58,6 @@ async function logoutHub() {
   sessionStorage.removeItem(KEY_EMAIL)
   sessionStorage.removeItem(KEY_APIKEY)
   hubApiKey.value = ''
-  hubPassword.value = ''
 }
 
 function saveMemToken() {
