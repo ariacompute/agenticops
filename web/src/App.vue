@@ -98,8 +98,8 @@ onMounted(async () => {
       <div class="brand">
         <div class="brand-mark"><BrandMark :size="30" /></div>
         <div>
-          <div class="brand-name">AgentHub Demo</div>
-          <div class="brand-tagline">AgenticOps · hub + mem</div>
+          <div class="brand-name">AgenticOps Demo</div>
+          <div class="brand-tagline">AgentHub + AgentMem</div>
         </div>
       </div>
       <nav class="nav">
