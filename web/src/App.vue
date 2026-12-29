@@ -19,6 +19,7 @@ const hubApiKey = ref(sessionStorage.getItem(KEY_APIKEY) || '')
 const memToken = ref(sessionStorage.getItem(KEY_TOKEN) || '')
 const theme = ref(document.documentElement.dataset.theme || 'dark')
 const authError = ref('')
+const hubBusy = ref(false)
 
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark'
@@ -28,23 +29,28 @@ function toggleTheme() {
 
 async function loginHub(password = '') {
   authError.value = ''
-  if (hubApiKey.value.trim()) {
-    hub.setApiKey(hubApiKey.value)
-    sessionStorage.setItem(KEY_APIKEY, hubApiKey.value.trim())
-    try {
-      hubUser.value = await hub.me()
-      return
-    } catch (err) {
-      authError.value = `API Key 校验失败：${err.message}`
-      return
-    }
-  }
+  hubBusy.value = true
   try {
-    const res = await hub.login(hubEmail.value.trim(), password)
-    hubUser.value = res?.user || null
-    sessionStorage.setItem(KEY_EMAIL, hubEmail.value.trim())
-  } catch (err) {
-    authError.value = `登录失败：${err.message}`
+    if (hubApiKey.value.trim()) {
+      hub.setApiKey(hubApiKey.value)
+      sessionStorage.setItem(KEY_APIKEY, hubApiKey.value.trim())
+      try {
+        hubUser.value = await hub.me()
+        return
+      } catch (err) {
+        authError.value = `API Key 校验失败：${err.message}`
+        return
+      }
+    }
+    try {
+      const res = await hub.login(hubEmail.value.trim(), password)
+      hubUser.value = res?.user || null
+      sessionStorage.setItem(KEY_EMAIL, hubEmail.value.trim())
+    } catch (err) {
+      authError.value = `登录失败：${err.message}`
+    }
+  } finally {
+    hubBusy.value = false
   }
 }
 
@@ -147,8 +153,9 @@ onMounted(async () => {
           :hub-user="hubUser"
           :email="hubEmail"
           :api-key="hubApiKey"
+          :hub-busy="hubBusy"
           @update:email="hubEmail = $event"
-          @update:api-key="hubApiKey = $event"
+          @update:api-key="hubApiKey = $event; if (!$event) sessionStorage.removeItem(KEY_APIKEY)"
           @login="loginHub"
         />
 

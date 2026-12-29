@@ -7,6 +7,7 @@ const props = defineProps({
   hubUser: { type: Object, default: null },
   email: { type: String, default: '' },
   apiKey: { type: String, default: '' },
+  hubBusy: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:email', 'update:api-key', 'login'])
 
@@ -17,6 +18,7 @@ watch(() => props.hubUser, async (user) => {
   await loadResources()
 })
 function submitLogin() {
+  if (props.hubBusy) return
   emit('login', password.value)
 }
 const resources = ref([])
@@ -99,16 +101,20 @@ defineExpose({ loadResources })
         </div>
         <div class="field">
           <label>密码</label>
-          <input v-model="password" type="password" placeholder="agenthub.env 中的管理员密码" @keydown.enter="submitLogin" />
+          <input v-model="password" type="password" placeholder="agenticops/agenthub.env 中的管理员密码" @keydown.enter="submitLogin" />
         </div>
         <div class="field">
           <label>或使用 API Key（ahk_…）</label>
-          <input :value="apiKey" type="password" placeholder="可选，优先于邮箱密码" @input="emit('update:api-key', $event.target.value)" />
+          <div class="field-row">
+            <input :value="apiKey" type="password" placeholder="可选，优先于邮箱密码" @input="emit('update:api-key', $event.target.value)" />
+            <button v-if="apiKey" type="button" @click="emit('update:api-key', '')">清除</button>
+          </div>
         </div>
       </div>
       <div class="actions" style="margin-top: 14px">
-        <button class="btn-primary" type="button" @click="submitLogin">登录 / 校验</button>
-        <span class="hint">登录接口为 POST /api/auth/login，会话 Cookie 由浏览器持有</span>
+        <button class="btn-primary" type="button" :disabled="hubBusy" @click="submitLogin">登录 / 校验</button>
+        <span v-if="hubBusy" class="progress"><span class="spinner"></span>正在登录...</span>
+        <span class="hint">演示实例凭据见 agenticops/agenthub.env（非 agenthub/.env），会话 Cookie 由浏览器持有</span>
       </div>
     </section>
 
