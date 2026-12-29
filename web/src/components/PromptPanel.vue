@@ -101,7 +101,7 @@ defineExpose({ loadResources })
         </div>
         <div class="field">
           <label>密码</label>
-          <input v-model="password" type="password" placeholder="agenticops/agenthub.env 中的管理员密码" @keydown.enter="submitLogin" />
+          <input v-model="password" type="password" placeholder="agenthub 密码" @keydown.enter="submitLogin" />
         </div>
         <div class="field">
           <label>或使用 API Key（ahk_…）</label>
@@ -114,7 +114,6 @@ defineExpose({ loadResources })
       <div class="actions" style="margin-top: 14px">
         <button class="btn-primary" type="button" :disabled="hubBusy" @click="submitLogin">登录 / 校验</button>
         <span v-if="hubBusy" class="progress"><span class="spinner"></span>正在登录...</span>
-        <span class="hint">演示实例凭据见 agenticops/agenthub.env（非 agenthub/.env），会话 Cookie 由浏览器持有</span>
       </div>
     </section>
 
