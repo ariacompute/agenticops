@@ -111,7 +111,6 @@ onMounted(async () => {
       </nav>
       <div class="sidebar-foot">
         <span>agenticops.ariacompute.com</span>
-        <span>单色设计 · 对齐 AgentHub Web</span>
       </div>
     </aside>
 
