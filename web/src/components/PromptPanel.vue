@@ -97,7 +97,7 @@ defineExpose({ loadResources })
       <div class="grid grid-3">
         <div class="field">
           <label>邮箱</label>
-          <input :value="email" type="email" placeholder="admin@example.com" @input="emit('update:email', $event.target.value)" />
+          <input :value="email" type="email" placeholder="agenthub 邮箱" @input="emit('update:email', $event.target.value)" />
         </div>
         <div class="field">
           <label>密码</label>
