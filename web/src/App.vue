@@ -139,7 +139,7 @@ onMounted(async () => {
             <p>
               {{
                 tab === 'prompt'
-                  ? '通过 A2A message/send 一次发送提示词与内联文件附件，演示 agenthub 多模态调用。'
+                  ? '通过 A2A message/stream（SSE）一次发送提示词与内联文件附件，演示 agenthub 多模态调用。'
                   : '以 server-topology/catalog.json 为单一数据源，展示并写入 agentmem  typed knowledge graph。'
               }}
             </p>

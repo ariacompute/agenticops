@@ -564,7 +564,7 @@ python3 ubuntu-rca/generate.py --check
 （`nginx:alpine`）托管已提交到仓库的预构建产物 `web/dist`，不在本地构建镜像，并通过
 Cloudflare Tunnel 以 `https://agenticops.ariacompute.com` 对外发布。
 
-- **AgentHub 对话**：通过 `POST /api/auth/login`（或 `ahk_` API Key）登录，从 `GET /api/resources` 选择资源，再用 `POST /a2a` `message/send` 一次发送提示词与文件附件（内联 base64 文件 part，请求体上限 1 MiB，原始文件约 ≤700 KiB）。大文件可先用 `POST /api/files` 上传并在提示词中引用文件 ID。
+- **AgentHub 对话**：通过 `POST /api/auth/login`（或 `ahk_` API Key）登录，从 `GET /api/resources` 选择资源，再用 `POST /a2a` `message/stream`（SSE；内联 base64 文件 part，请求体上限 1 MiB，原始文件约 ~700 KiB）一次发送提示词与文件附件。大文件可先用 `POST /api/files` 上传并在提示词中引用文件 ID。
 - **AgentMem 拓扑图**：加载 `/topology/catalog.json` 并渲染分层 SVG，使用页面输入的 Bearer token 经 `PUT /v1/graph/node` 与 `POST /v1/graph/edges` 写入节点/边。写入分两阶段（先全部节点、再按起点聚合边）以避免 `dangling_edge` 告警，并回读 `GET /v1/graph`、`/v1/graph/node` 与 `/v1/graph/neighbors`。
 
 两个公网 API 域名均不下发 CORS 头（agentmem 对非白名单 Origin 还会返回 `403 origin not allowed`），
@@ -580,8 +580,9 @@ npm run dev    # 本地开发 http://127.0.0.1:5173
 ```
 
 本地打开 `http://127.0.0.1:8081/`（配置 Cloudflare Tunnel 后访问
-`https://agenticops.ariacompute.com/`）。注意写入链路会经 Cloudflare 隧道回到本机 agentmem，
-隧道会在约 120 秒截断同步 `message/send`，演示提示词宜简短。
+`https://agenticops.ariacompute.com/`）。演示使用 `message/stream`（SSE）发送 A2A 请求，
+响应头立即返回，长耗时任务不会触发 Cloudflare 100s 源站超时（`HTTP 524`）；
+`demo-web` 保持 `proxy_buffering off` 并设置 3600s 读取超时。
 
 ## 使用 Cloudflare Tunnel 内网穿透
 

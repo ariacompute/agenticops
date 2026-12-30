@@ -610,7 +610,7 @@ black/white/grey, shared Aria Compute `BrandMark` page logo and
 (`nginx:alpine`) from the committed prebuilt `web/dist` with no local image build,
 and published at `https://agenticops.ariacompute.com` via Cloudflare Tunnel.
 
-- **AgentHub 对话**: log in with `POST /api/auth/login` (or an `ahk_` API key), pick a resource from `GET /api/resources`, then send a prompt plus file attachments via `POST /a2a` `message/send` (inline base64 file parts, 1 MiB body cap, ~700 KiB raw files). Larger files can be staged with `POST /api/files` and referenced by ID in the prompt.
+- **AgentHub 对话**: log in with `POST /api/auth/login` (or an `ahk_` API key), pick a resource from `GET /api/resources`, then send a prompt plus file attachments via `POST /a2a` `message/stream` (SSE; inline base64 file parts, 1 MiB body cap, ~700 KiB raw files). Larger files can be staged with `POST /api/files` and referenced by ID in the prompt.
 - **AgentMem 拓扑图**: loads `/topology/catalog.json`, renders the layered SVG, and writes nodes/edges with `PUT /v1/graph/node` and `POST /v1/graph/edges` using a Bearer token entered in the UI. Writes are two-phase (all nodes first, then grouped edges) to avoid `dangling_edge` warnings, and read back `GET /v1/graph`, `/v1/graph/node` and `/v1/graph/neighbors`.
 
 Both public API domains omit CORS headers (agentmem also returns `403 origin not allowed`
@@ -626,9 +626,9 @@ npm run dev    # local dev on http://127.0.0.1:5173
 ```
 
 Locally open `http://127.0.0.1:8081/` (or `https://agenticops.ariacompute.com/` after
-Cloudflare Tunnel setup). Note that the write path goes through the Cloudflare Tunnel
-back to this host's agentmem, and the tunnel truncates synchronous `message/send` calls
-at ~120s; keep demo prompts short.
+Cloudflare Tunnel setup). The demo sends A2A requests with `message/stream` (SSE) so
+response headers arrive immediately and long tasks do not hit Cloudflare's 100s origin
+timeout (`HTTP 524`); `demo-web` keeps `proxy_buffering off` with a 3600s read timeout.
 
 ## Expose AgenticOps with Cloudflare Tunnel
 

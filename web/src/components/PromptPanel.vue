@@ -56,12 +56,14 @@ async function send() {
   if (!props.hubUser) return
   error.value = ''
   task.value = null
-  busy.value = '正在通过 A2A message/send 发送...'
+  busy.value = '正在通过 A2A 流式发送...'
   try {
     task.value = await hub.sendA2AMessage({
       text: prompt.value.trim(),
       resourceId: resourceId.value,
       files: files.value,
+    }, (partial) => {
+      task.value = partial
     })
   } catch (err) {
     error.value = err.message
@@ -122,7 +124,7 @@ defineExpose({ loadResources })
         <div class="card-head">
           <h2>发送提示词与文件附件</h2>
           <span class="spacer"></span>
-          <span class="chip">A2A message/send</span>
+          <span class="chip">A2A message/stream (SSE)</span>
         </div>
         <div class="grid">
           <div class="field">
