@@ -565,6 +565,8 @@ python3 ubuntu-rca/generate.py --check
 Cloudflare Tunnel 以 `https://agenticops.ariacompute.com` 对外发布。
 
 - **AgentHub 对话**：通过 `POST /api/auth/login`（或 `ahk_` API Key）登录，从 `GET /api/resources` 选择资源，再用 `POST /a2a` `message/stream`（SSE；内联 base64 文件 part，请求体上限 1 MiB，原始文件约 ~700 KiB）一次发送提示词与文件附件。大文件可先用 `POST /api/files` 上传并在提示词中引用文件 ID。
+
+  文件附件有两种，生命周期彼此独立。通过 `POST /api/files` 上传的**共享文件**由 `shared_files`（元数据）与 `agenthub-files` 卷（`AGENTHUB_FILES_STORE=local`，`/var/lib/agenthub/files`）保存，只在显式调用 `DELETE /api/files/{id}` 时删除（先删行再删字节），没有 TTL。A2A `file` part（内联 base64 或本地 `/api/files/{id}` 引用）被 `agent-cloud` 解码后，`SandboxTransport::stage_files` 把它打成 tar 上传到会话卷 `/aria/session/cwd`（在 `prompt` 之前），形成**沙箱暂存副本**。agenthub 的 dsh 回收调度（`AGENTHUB_DSH_RECLAIM_INTERVAL_SEC=60`）与 `agent-cloud` 的本地扫描（`DSH_RECLAIM_INTERVAL_SEC=300`）只销毁带标签的会话容器与会话卷：暂存副本随沙箱一起清理，agenthub 中的原始共享文件仍会保留。
 - **AgentMem 拓扑图**：加载 `/topology/catalog.json` 并渲染分层 SVG，使用页面输入的 Bearer token 经 `PUT /v1/graph/node` 与 `POST /v1/graph/edges` 写入节点/边。写入分两阶段（先全部节点、再按起点聚合边）以避免 `dangling_edge` 告警，并回读 `GET /v1/graph`、`/v1/graph/node` 与 `/v1/graph/neighbors`。
 
 两个公网 API 域名均不下发 CORS 头（agentmem 对非白名单 Origin 还会返回 `403 origin not allowed`），
