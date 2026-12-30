@@ -14,11 +14,11 @@ server {
         alias /usr/share/nginx/topology/;
     }
 
-    # Same-origin reverse proxies to the public API domains. Clearing Origin
-    # satisfies agenthub CSRF and agentmem AGENTMEM_ALLOWED_ORIGINS checks.
+    # Same-origin reverse proxies to the in-stack services over agenthub-edge
+    # (no public domain hop). Clearing Origin satisfies agenthub CSRF and
+    # agentmem AGENTMEM_ALLOWED_ORIGINS checks.
     location /agenthub/ {
         proxy_pass ${AGENTHUB_API_ORIGIN}/;
-        proxy_ssl_server_name on;
         proxy_http_version 1.1;
         proxy_set_header Origin "";
         proxy_set_header Cookie $http_cookie;
@@ -38,7 +38,6 @@ server {
 
     location /agentmem/ {
         proxy_pass ${AGENTMEM_API_ORIGIN}/;
-        proxy_ssl_server_name on;
         proxy_http_version 1.1;
         proxy_set_header Origin "";
         proxy_set_header Authorization $http_authorization;

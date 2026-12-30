@@ -140,8 +140,8 @@ explicitly references as `${...}` take effect. Common settings:
 | `AGENTICOPS_HTTP_PROXY` / `AGENTICOPS_HTTPS_PROXY` | empty | Outbound proxy injected into `agent-cloud`, `agenthub` and `agentmem`; must be container-reachable |
 | `AGENTICOPS_NO_PROXY` | `host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres` | Hosts bypassing that proxy; keep `agent-cloud` in-stack traffic direct |
 | `DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT` | `127.0.0.1` / `8081` | Host bind address and port for the Vue demo console (`demo-web`) |
-| `AGENTHUB_API_ORIGIN` | `https://agenthubtest.ariacompute.com` | Public HTTPS origin proxied same-origin by `demo-web` at `/agenthub/*` |
-| `AGENTMEM_API_ORIGIN` | `https://agentmemtest.ariacompute.com` | Public HTTPS origin proxied same-origin by `demo-web` at `/agentmem/*` |
+| `AGENTHUB_API_ORIGIN` | `http://agenthub:3500` | In-stack HTTP origin proxied same-origin by `demo-web` at `/agenthub/*` over `agenthub-edge` |
+| `AGENTMEM_API_ORIGIN` | `http://agentmem:8080` | In-stack HTTP origin proxied same-origin by `demo-web` at `/agentmem/*` over `agenthub-edge` |
 
 After changing `.env`, recreate the affected containers for the values to take effect (`environment:`
 is read when a container is created):
@@ -616,9 +616,10 @@ and published at `https://agenticops.ariacompute.com` via Cloudflare Tunnel.
 - **AgentMem 拓扑图**: loads `/topology/catalog.json`, renders the layered SVG, and writes nodes/edges with `PUT /v1/graph/node` and `POST /v1/graph/edges` using a Bearer token entered in the UI. Writes are two-phase (all nodes first, then grouped edges) to avoid `dangling_edge` warnings, and read back `GET /v1/graph`, `/v1/graph/node` and `/v1/graph/neighbors`.
 
 Both public API domains omit CORS headers (agentmem also returns `403 origin not allowed`
-for foreign origins), so `demo-web` reverse-proxies `/agenthub/*` → `https://agenthubtest.ariacompute.com`
-and `/agentmem/*` → `https://agentmemtest.ariacompute.com` with `Origin` cleared. Credentials
-live only in the browser's `sessionStorage` and are never baked into `web/dist`.
+for foreign origins), so `demo-web` joins `agenthub-edge` and reverse-proxies
+`/agenthub/*` → `http://agenthub:3500` and `/agentmem/*` → `http://agentmem:8080`
+with `Origin` cleared, avoiding the public Cloudflare domains and their timeouts.
+Credentials live only in the browser's `sessionStorage` and are never baked into `web/dist`.
 
 ```bash
 cd web

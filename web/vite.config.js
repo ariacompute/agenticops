@@ -28,18 +28,23 @@ function topologyStatic() {
 }
 
 // Local dev proxies mirror web/nginx.conf.template so the browser always
-// reaches /agenthub/* and /agentmem/* on the same origin.
+// reaches /agenthub/* and /agentmem/* on the same origin. Dev runs on the host,
+// so it dials the host-published ports of the same in-stack services
+// (agenthub:3500 / agentmem:8080) instead of the public Cloudflare domains.
+const hubTarget = process.env.AGENTHUB_API_ORIGIN || 'http://127.0.0.1:3500'
+const memTarget = process.env.AGENTMEM_API_ORIGIN || 'http://127.0.0.1:8080'
+
 export default defineConfig({
   plugins: [vue(), topologyStatic()],
   server: {
     proxy: {
       '/agenthub': {
-        target: 'https://agenthubtest.ariacompute.com',
+        target: hubTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/agenthub/, ''),
       },
       '/agentmem': {
-        target: 'https://agentmemtest.ariacompute.com',
+        target: memTarget,
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/agentmem/, ''),
       },

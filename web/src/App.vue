@@ -119,8 +119,6 @@ onMounted(async () => {
 
     <div class="main">
       <header class="topbar">
-        <span class="chip">hub: <strong>agenthubtest.ariacompute.com</strong></span>
-        <span class="chip">mem: <strong>agentmemtest.ariacompute.com</strong></span>
         <span class="spacer"></span>
         <span v-if="hubUser?.email" class="chip"><strong>{{ hubUser.email }}</strong></span>
         <button v-if="hubUser" class="btn btn-ghost" type="button" title="退出登录" @click="logoutHub">

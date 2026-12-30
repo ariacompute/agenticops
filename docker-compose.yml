@@ -351,11 +351,13 @@ services:
 
   # ------------------------------------------------------------- demo-web ---
   # Vue demo console (prebuilt web/dist) served by nginx:alpine; no local image
-  # build. Same-origin proxies forward /agenthub and /agentmem to the public
-  # HTTPS API domains (both omit CORS headers, and agentmem rejects foreign
-  # Origins). Published locally on 127.0.0.1:8081 and through Cloudflare Tunnel
-  # as https://agenticops.ariacompute.com; nginx renders nginx.conf.template
-  # with envsubst at startup from the two API origin variables below.
+  # build. Same-origin proxies forward /agenthub and /agentmem to the in-stack
+  # services over agenthub-edge (http://agenthub:3500, http://agentmem:8080),
+  # avoiding the public Cloudflare domains and their timeouts. It also clears
+  # Origin to satisfy agenthub CSRF and agentmem AGENTMEM_ALLOWED_ORIGINS checks.
+  # Published locally on 127.0.0.1:8081 and through Cloudflare Tunnel as
+  # https://agenticops.ariacompute.com; nginx renders nginx.conf.template with
+  # envsubst at startup from the two API origin variables below.
   demo-web:
     image: nginx:alpine
     depends_on:
@@ -364,8 +366,8 @@ services:
       agentmem:
         condition: service_started
     environment:
-      AGENTHUB_API_ORIGIN: ${AGENTHUB_API_ORIGIN:-https://agenthubtest.ariacompute.com}
-      AGENTMEM_API_ORIGIN: ${AGENTMEM_API_ORIGIN:-https://agentmemtest.ariacompute.com}
+      AGENTHUB_API_ORIGIN: ${AGENTHUB_API_ORIGIN:-http://agenthub:3500}
+      AGENTMEM_API_ORIGIN: ${AGENTMEM_API_ORIGIN:-http://agentmem:8080}
       HTTP_PROXY: ""
       HTTPS_PROXY: ""
       http_proxy: ""
@@ -377,6 +379,8 @@ services:
       - ./web/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./server-topology:/usr/share/nginx/topology:ro
     restart: unless-stopped
+    networks:
+      - agenthub-edge
 
 volumes:
   agent-pgdata:

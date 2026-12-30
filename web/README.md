@@ -12,12 +12,12 @@ Vue 3 + Vite demo frontend for the AgenticOps stack, styled after `agenthub/web`
   `PUT /v1/graph/node` + `POST /v1/graph/edges` with Bearer token.
 
 In production Compose serves the prebuilt `dist/` via `nginx:alpine` (`demo-web`)
-and proxies `/agenthub/*` → `https://agenthubtest.ariacompute.com` and
-`/agentmem/*` → `https://agentmemtest.ariacompute.com` (same-origin, clearing
-`Origin` to satisfy upstream CSRF/Origin checks). The `/agenthub/` proxy uses
-`proxy_buffering off`, `proxy_read_timeout 3600s` and `client_max_body_size 64m` so
-SSE streams and shared-file uploads are not cut short. The page is published at
-`https://agenticops.ariacompute.com` via Cloudflare Tunnel.
+and proxies `/agenthub/*` → `http://agenthub:3500` and `/agentmem/*` →
+`http://agentmem:8080` over the shared `agenthub-edge` network (same-origin, no
+public domain hop, clearing `Origin` to satisfy upstream CSRF/Origin checks). The
+`/agenthub/` proxy uses `proxy_buffering off`, `proxy_read_timeout 3600s` and
+`client_max_body_size 64m` so SSE streams and shared-file uploads are not cut short.
+The page is published at `https://agenticops.ariacompute.com` via Cloudflare Tunnel.
 
 ## Local development
 
@@ -28,8 +28,10 @@ npm run dev     # http://127.0.0.1:5173
 npm run build   # refreshes web/dist (committed for the no-local-build Compose stack)
 ```
 
-`vite dev` proxies `/agenthub` and `/agentmem` to the same public domains and
-serves `/topology/catalog.json` from `../server-topology/catalog.json`.
+`vite dev` proxies `/agenthub` and `/agentmem` to the host-published ports of the
+same in-stack services (`127.0.0.1:3500` / `127.0.0.1:8080`, overridable with
+`AGENTHUB_API_ORIGIN` / `AGENTMEM_API_ORIGIN`) and serves `/topology/catalog.json`
+from `../server-topology/catalog.json`.
 
 Credentials entered in the UI live only in the browser's `sessionStorage` and
 are never bundled into `dist/`.

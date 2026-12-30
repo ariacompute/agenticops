@@ -122,8 +122,8 @@ Compose 项目名为 `agenticops`，容器名形如 `agenticops-<service>-1`。
 | `AGENTICOPS_HTTP_PROXY` / `AGENTICOPS_HTTPS_PROXY` | 空 | 注入 `agent-cloud`、`agenthub`、`agentmem` 的出站代理，必须是容器可达地址 |
 | `AGENTICOPS_NO_PROXY` | `host.docker.internal,localhost,127.0.0.1,agenthub,agent-cloud,agent-cloud-tls,agentmem,postgres` | 绕过该代理的主机列表；`agent-cloud` 栈内流量须保持直连 |
 | `DEMO_WEB_BIND_HOST` / `DEMO_WEB_PORT` | `127.0.0.1` / `8081` | Vue 演示前端（`demo-web`）的宿主绑定地址与端口 |
-| `AGENTHUB_API_ORIGIN` | `https://agenthubtest.ariacompute.com` | `demo-web` 在 `/agenthub/*` 同源反代的公网 HTTPS API 域名 |
-| `AGENTMEM_API_ORIGIN` | `https://agentmemtest.ariacompute.com` | `demo-web` 在 `/agentmem/*` 同源反代的公网 HTTPS API 域名 |
+| `AGENTHUB_API_ORIGIN` | `http://agenthub:3500` | `demo-web` 在 `/agenthub/*` 经 `agenthub-edge` 同源反代的栈内 HTTP 地址 |
+| `AGENTMEM_API_ORIGIN` | `http://agentmem:8080` | `demo-web` 在 `/agentmem/*` 经 `agenthub-edge` 同源反代的栈内 HTTP 地址 |
 
 修改 `.env` 后需要重建对应容器才会生效（`environment:` 在容器创建时读取）：
 
@@ -570,9 +570,9 @@ Cloudflare Tunnel 以 `https://agenticops.ariacompute.com` 对外发布。
 - **AgentMem 拓扑图**：加载 `/topology/catalog.json` 并渲染分层 SVG，使用页面输入的 Bearer token 经 `PUT /v1/graph/node` 与 `POST /v1/graph/edges` 写入节点/边。写入分两阶段（先全部节点、再按起点聚合边）以避免 `dangling_edge` 告警，并回读 `GET /v1/graph`、`/v1/graph/node` 与 `/v1/graph/neighbors`。
 
 两个公网 API 域名均不下发 CORS 头（agentmem 对非白名单 Origin 还会返回 `403 origin not allowed`），
-因此 `demo-web` 在清空 `Origin` 后将 `/agenthub/*` 同源反代至 `https://agenthubtest.ariacompute.com`，
-将 `/agentmem/*` 反代至 `https://agentmemtest.ariacompute.com`。凭据只存于浏览器 `sessionStorage`，
-不会写入 `web/dist`。
+因此 `demo-web` 加入 `agenthub-edge`，在清空 `Origin` 后将 `/agenthub/*` 同源反代至
+`http://agenthub:3500`，将 `/agentmem/*` 反代至 `http://agentmem:8080`，避开公网域名与访问超时。
+凭据只存于浏览器 `sessionStorage`，不会写入 `web/dist`。
 
 ```bash
 cd web
